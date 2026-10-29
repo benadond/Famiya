@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Importer un fichier GEDCOM - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-medium">
+        {% set page_subtitle = 'Importer un fichier généalogique GEDCOM (.ged)' %}
+        {% include 'header.html' %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <form method="POST" enctype="multipart/form-data" class="card-details form-container">
+            {{ form.hidden_tag() }}
+
+            <div class="form-group">
+                {{ form.fichier.label }}
+                {{ form.fichier(class="form-control") }}
+                {% for error in form.fichier.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            {% if form.errors %}
+                <div class="flash-message flash-danger" style="margin-top: 0.5rem;">
+                    <strong>Le formulaire contient des erreurs :</strong>
+                    <ul style="margin: 0.3rem 0 0 1.2rem;">
+                    {% for field, errors in form.errors.items() %}
+                        {% for error in errors %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
+            <p style="font-size: 0.85rem; color: #94a3b8; margin-top: 0.5rem;">
+                ℹ️ Le fichier GEDCOM sera analysé pour créer automatiquement les personnes, la filiation (pères/mères) et les unions.
+            </p>
+
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem;">
+                {{ form.submit(class="btn btn-primary") }}
+                <a href="/personnes" class="btn btn-secondary">Annuler</a>
+            </div>
+        </form>
+    </div>
+</body>
+</html>

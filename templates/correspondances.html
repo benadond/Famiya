@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Correspondances — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .match-row-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 14px;
+            padding: 1.25rem;
+            margin-bottom: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            transition: border-color 0.2s ease, transform 0.15s ease;
+        }
+
+        .match-row-card:hover {
+            border-color: #38bdf8;
+            transform: translateY(-1px);
+        }
+
+        .badge-confiance {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .badge-fort { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+        .badge-moyen { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-faible { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+        .badge-statut-confirme { background: rgba(34, 197, 94, 0.2); color: #4ade80; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; }
+        .badge-statut-decline { background: rgba(239, 68, 68, 0.2); color: #f87171; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; }
+
+        .btn-examine {
+            background: #0284c7;
+            color: #ffffff;
+            font-weight: 700;
+            padding: 8px 16px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 0.85rem;
+            transition: all 0.15s ease;
+        }
+
+        .btn-examine:hover {
+            background: #38bdf8;
+            color: #0f172a;
+        }
+
+        .section-header {
+            font-size: 1.25rem;
+            font-weight: 700;
+            color: #ffffff;
+            margin-top: 2rem;
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide">
+        
+        {% set page_subtitle = 'Liste des correspondances détectées' %}
+        {% include 'header.html' %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if not current_user.partage_correspondances %}
+            <div style="background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 2.5rem; text-align: center; max-width: 600px; margin: 3rem auto;">
+                <div style="font-size: 3rem; margin-bottom: 1rem;">🔒</div>
+                <h2 style="color: #ffffff; font-size: 1.5rem; font-weight: 700; margin-bottom: 0.75rem;">Partage des correspondances désactivé</h2>
+                <p style="color: #94a3b8; font-size: 0.95rem; line-height: 1.6; margin-bottom: 1.75rem;">
+                    Pour détecter les personnes communes entre votre arbre et ceux des autres utilisateurs participants, vous devez activer l'option <strong>"Participer aux correspondances entre arbres"</strong> dans vos préférences de profil.
+                </p>
+                <a href="{{ url_for('profil') }}" class="btn btn-primary" style="padding: 12px 24px; font-size: 1rem;">⚙️ Activer le partage dans mon profil</a>
+            </div>
+        {% else %}
+
+            <!-- SECTION 1 : NOUVEAUX MATCHES -->
+            <div class="section-header">
+                <span>🆕</span> Nouveaux matches à examiner ({{ nouveaux_matches|length }})
+            </div>
+
+            {% if not nouveaux_matches %}
+                <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 2rem; text-align: center; color: #94a3b8; margin-bottom: 2rem;">
+                    <p style="margin: 0; font-size: 0.95rem;">Aucun nouveau match non traité pour le moment.</p>
+                </div>
+            {% else %}
+                {% for m in nouveaux_matches %}
+                    <div class="match-row-card">
+                        <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
+                            <div style="font-size: 1.1rem; font-weight: 700; color: #ffffff;">
+                                🔗 {{ m.my_person.prenom }} {{ m.my_person.nom }}
+                            </div>
+                            <div style="color: #94a3b8; font-size: 0.9rem;">
+                                ↔ Arbre de <strong style="color: #38bdf8;">{{ m.other_owner }}</strong> ({{ m.other_person.prenom }} {{ m.other_person.nom }})
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="badge-confiance {{ m.confiance_badge_class }}">
+                                Confiance {{ m.confiance_label }} ({{ m.score }}%)
+                            </span>
+                            <a href="{{ url_for('correspondance_detail', my_person_id=m.my_person.id, other_person_id=m.other_person.id) }}" class="btn-examine">
+                                👁️ Examiner la correspondance
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+
+            <!-- SECTION 2 : ANCIENS MATCHES TRAITÉS -->
+            <div class="section-header">
+                <span>📁</span> Anciens matches traités ({{ anciens_matches|length }})
+            </div>
+
+            {% if not anciens_matches %}
+                <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 1.5rem; text-align: center; color: #64748b;">
+                    <p style="margin: 0; font-size: 0.9rem;">Aucun match archivé pour le moment.</p>
+                </div>
+            {% else %}
+                {% for m in anciens_matches %}
+                    <div class="match-row-card" style="opacity: 0.85;">
+                        <div style="display: flex; align-items: center; gap: 15px; flex-wrap: wrap;">
+                            <div style="font-size: 1rem; font-weight: 600; color: #cbd5e1;">
+                                🔗 {{ m.my_person.prenom }} {{ m.my_person.nom }}
+                            </div>
+                            <div style="color: #64748b; font-size: 0.85rem;">
+                                ↔ Arbre de {{ m.other_owner }} ({{ m.other_person.prenom }} {{ m.other_person.nom }})
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            {% if m.statut == 'confirme' %}
+                                <span class="badge-statut-confirme">✓ Confirmé</span>
+                            {% elif m.statut == 'decline' %}
+                                <span class="badge-statut-decline">✗ Décliné</span>
+                            {% endif %}
+
+                            <a href="{{ url_for('correspondance_detail', my_person_id=m.my_person.id, other_person_id=m.other_person.id) }}" class="btn-examine" style="background: #334155; color: #cbd5e1;">
+                                👁️ Revoir / Reprendre
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            {% endif %}
+
+        {% endif %}
+
+    </div>
+</body>
+</html>

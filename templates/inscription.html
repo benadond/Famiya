@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inscription — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            min-height: 100vh;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, sans-serif;
+        }
+
+        .auth-container {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .auth-card {
+            background: #111726;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            padding: 2.5rem;
+            width: 100%;
+            max-width: 440px;
+            margin-top: 1rem;
+        }
+
+        .auth-header {
+            text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        .auth-header h1 {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #f8fafc;
+            letter-spacing: -0.02em;
+            margin: 0 0 0.5rem 0;
+        }
+
+        .auth-header p {
+            color: #94a3b8;
+            font-size: 0.95rem;
+            margin: 0;
+        }
+
+        .form-control {
+            background-color: #0f172a;
+            border: 1px solid #334155;
+            color: #f8fafc;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            width: 100%;
+            font-size: 0.95rem;
+            box-sizing: border-box;
+            transition: all 0.2s ease;
+        }
+
+        .form-control:focus {
+            outline: none;
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.2);
+        }
+
+        .btn-auth {
+            background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            padding: 0.85rem 1.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            width: 100%;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            margin-top: 1rem;
+        }
+
+        .btn-auth:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.4);
+        }
+
+        .auth-footer {
+            text-align: center;
+            margin-top: 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid #334155;
+            font-size: 0.9rem;
+            color: #94a3b8;
+        }
+
+        .auth-footer a {
+            color: #38bdf8;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        .auth-footer a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="auth-container">
+        {% set page_subtitle = 'Créer un compte Famiya' %}
+        <div style="width: 100%;">
+            {% include 'header.html' %}
+        </div>
+
+        <div class="auth-card">
+            <div class="auth-header">
+                <h1>Inscription</h1>
+                <p>Rejoignez Famiya et commencez votre arbre généalogique</p>
+            </div>
+
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.25rem;">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            <form method="POST">
+                {{ form.hidden_tag() }}
+
+                <div class="form-group" style="margin-bottom: 1.25rem;">
+                    <label for="nom_affichage" style="display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.9rem;">Nom d'affichage :</label>
+                    {{ form.nom_affichage(class="form-control", placeholder="Jean Dupont") }}
+                    {% if form.nom_affichage.errors %}
+                        <div class="form-error" style="color: #f87171; font-size: 0.85rem; margin-top: 0.4rem;">
+                            {% for error in form.nom_affichage.errors %}{{ error }}{% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1.25rem;">
+                    <label for="email" style="display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.9rem;">Adresse e-mail :</label>
+                    {{ form.email(class="form-control", placeholder="votre.email@exemple.fr") }}
+                    {% if form.email.errors %}
+                        <div class="form-error" style="color: #f87171; font-size: 0.85rem; margin-top: 0.4rem;">
+                            {% for error in form.email.errors %}{{ error }}{% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1.25rem;">
+                    <label for="mot_de_passe" style="display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.9rem;">Mot de passe :</label>
+                    {{ form.mot_de_passe(class="form-control", placeholder="••••••••") }}
+                    {% if form.mot_de_passe.errors %}
+                        <div class="form-error" style="color: #f87171; font-size: 0.85rem; margin-top: 0.4rem;">
+                            {% for error in form.mot_de_passe.errors %}{{ error }}{% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1.25rem;">
+                    <label for="confirmer_mot_de_passe" style="display: block; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.9rem;">Confirmer le mot de passe :</label>
+                    {{ form.confirmer_mot_de_passe(class="form-control", placeholder="••••••••") }}
+                    {% if form.confirmer_mot_de_passe.errors %}
+                        <div class="form-error" style="color: #f87171; font-size: 0.85rem; margin-top: 0.4rem;">
+                            {% for error in form.confirmer_mot_de_passe.errors %}{{ error }}{% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                {{ form.submit(class="btn-auth") }}
+            </form>
+
+            <div class="auth-footer">
+                Vous avez déjà un compte ? <a href="{{ url_for('connexion') }}">Se connecter</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

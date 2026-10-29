@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Examen de Correspondance — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .detail-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 1.75rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+            margin-bottom: 2rem;
+        }
+
+        .side-by-side {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+        }
+
+        @media (max-width: 768px) {
+            .side-by-side { grid-template-columns: 1fr; }
+        }
+
+        .person-box {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.25rem;
+        }
+
+        .person-box-header {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #38bdf8;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .owner-tag {
+            background: #1e293b;
+            color: #94a3b8;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .field-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            font-size: 0.9rem;
+        }
+
+        .field-label { color: #94a3b8; font-size: 0.85rem; }
+        .field-value { font-weight: 600; text-align: right; }
+
+        .concorde { background: rgba(34, 197, 94, 0.1); color: #4ade80; border-left: 3px solid #22c55e; }
+        .differe { background: rgba(245, 158, 11, 0.1); color: #fbbf24; border-left: 3px solid #f59e0b; }
+
+        .btn-copy-field {
+            background: #0284c7;
+            color: #ffffff;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .btn-copy-field:hover { background: #38bdf8; color: #0f172a; }
+
+        .btn-reject-val {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            white-space: nowrap;
+        }
+
+        .btn-reject-val:hover {
+            background: #dc2626;
+            color: #ffffff;
+        }
+
+        .badge-recupere { color: #4ade80; font-size: 0.75rem; font-weight: 700; background: rgba(34, 197, 94, 0.15); padding: 2px 8px; border-radius: 6px; }
+
+        .badge-confiance {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .badge-fort { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+        .badge-moyen { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-faible { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+        .action-banner {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.25rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+            margin-bottom: 1.5rem;
+        }
+
+        .btn-status-confirm {
+            background: #16a34a;
+            color: #ffffff;
+            font-weight: 700;
+            padding: 10px 18px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.15s ease;
+        }
+        .btn-status-confirm:hover { background: #22c55e; }
+
+        .btn-status-decline {
+            background: #dc2626;
+            color: #ffffff;
+            font-weight: 700;
+            padding: 10px 18px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background 0.15s ease;
+        }
+        .btn-status-decline:hover { background: #ef4444; }
+
+        .btn-status-reset {
+            background: #475569;
+            color: #ffffff;
+            font-weight: 600;
+            padding: 8px 14px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+        }
+
+        .rejection-warning {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            border-radius: 12px;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1.5rem;
+            color: #fca5a5;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide">
+        
+        {% set page_subtitle = 'Examen détaillé de la correspondance' %}
+        {% include 'header.html' %}
+
+        <div style="margin-top: -10px; margin-bottom: 20px; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+            <a href="{{ url_for('correspondances') }}" class="btn btn-secondary">← Retour à la liste des correspondances</a>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- AVERTISSEMENT VALEUR PRÉCÉDEMMENT REJETÉE -->
+        {% if m.has_rejected_clash %}
+            <div class="rejection-warning">
+                <strong>⚠️ AVERTISSEMENT DE CONFIDENTIALITÉ / REJET :</strong>
+                <p style="margin: 0.25rem 0 0 0;">
+                    Cet arbre propose des informations enregistrées comme <strong>REJETÉES</strong> pour {{ m.my_person.prenom }} {{ m.my_person.nom }} :
+                    <span style="font-weight: 700; color: #ffffff;">{{ m.rejected_clashes|join(', ') }}</span>.
+                    Le score de confiance a été fortement pénalisé.
+                </p>
+            </div>
+        {% endif %}
+
+        <!-- BANDEAU DE STATUT ET ACTIONS -->
+        <div class="action-banner">
+            <div>
+                <div style="font-size: 0.85rem; color: #94a3b8; text-transform: uppercase; font-weight: 700; margin-bottom: 4px;">
+                    Statut de la correspondance globale
+                </div>
+                <div style="font-size: 1.1rem; font-weight: 800;">
+                    {% if m.statut == 'confirme' %}
+                        <span style="color: #4ade80;">🟢 Match Confirmé</span>
+                    {% elif m.statut == 'decline' %}
+                        <span style="color: #f87171;">🔴 Match Décliné (Ce n'est pas la même personne)</span>
+                    {% else %}
+                        <span style="color: #38bdf8;">🆕 Nouveau Match (Non traité)</span>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                {% if m.statut != 'confirme' %}
+                    <form method="POST" action="{{ url_for('changer_statut_correspondance') }}">
+                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                        <input type="hidden" name="statut" value="confirme">
+                        <input type="hidden" name="redirect_to_detail" value="1">
+                        <button type="submit" class="btn-status-confirm">✅ Confirmer la correspondance</button>
+                    </form>
+                {% endif %}
+
+                {% if m.statut != 'decline' %}
+                    <form method="POST" action="{{ url_for('changer_statut_correspondance') }}">
+                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                        <input type="hidden" name="statut" value="decline">
+                        <input type="hidden" name="redirect_to_detail" value="1">
+                        <button type="submit" class="btn-status-decline">❌ Ce n'est pas la même personne (Décliner)</button>
+                    </form>
+                {% endif %}
+
+                {% if m.statut != 'nouveau' %}
+                    <form method="POST" action="{{ url_for('changer_statut_correspondance') }}">
+                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                        <input type="hidden" name="statut" value="nouveau">
+                        <input type="hidden" name="redirect_to_detail" value="1">
+                        <button type="submit" class="btn-status-reset">🔄 Replacer en Nouveau</button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="detail-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid #334155; padding-bottom: 1rem; flex-wrap: wrap; gap: 1rem;">
+                <div style="font-size: 1.2rem; font-weight: 800; color: #ffffff;">
+                    🔗 {{ m.my_person.prenom }} {{ m.my_person.nom }} ↔ {{ m.other_person.prenom }} {{ m.other_person.nom }}
+                </div>
+                <span class="badge-confiance {{ m.confiance_badge_class }}">
+                    Confiance {{ m.confiance_label }} (Score : {{ m.score }}%)
+                </span>
+            </div>
+
+            <div class="side-by-side">
+                <!-- Mon arbre -->
+                <div class="person-box">
+                    <div class="person-box-header">
+                        <span>Mon arbre</span>
+                        <span class="owner-tag">Vous ({{ current_user.nom_affichage }})</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.matches.prenom else 'differe' }}">
+                        <span class="field-label">Prénom(s)</span>
+                        <span class="field-value">{{ m.my_person.prenom }}</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.matches.nom else 'differe' }}">
+                        <span class="field-label">Nom de famille</span>
+                        <span class="field-value">{{ m.my_person.nom }}</span>
+                    </div>
+
+                    {% if m.my_person.nom_jeune_fille or m.other_person.nom_jeune_fille %}
+                        <div class="field-row {{ 'concorde' if m.my_person.nom_jeune_fille == m.other_person.nom_jeune_fille else 'differe' }}">
+                            <span class="field-label">Nom de jeune fille</span>
+                            <span class="field-value">{{ m.my_person.nom_jeune_fille or 'Non renseigné' }}</span>
+                        </div>
+                    {% endif %}
+
+                    <div class="field-row {{ 'concorde' if m.matches.date_naissance else 'differe' }}">
+                        <span class="field-label">Naissance (date)</span>
+                        <span class="field-value">{{ m.my_person.date_naissance or 'Non renseignée' }}</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.matches.lieu_naissance else 'differe' }}">
+                        <span class="field-label">Naissance (lieu)</span>
+                        <span class="field-value">{{ m.my_person.lieu_naissance or 'Non renseigné' }}</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.matches.date_deces else 'differe' }}">
+                        <span class="field-label">Décès (date)</span>
+                        <span class="field-value">{{ m.my_person.date_deces or 'Non renseignée' }}</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.matches.lieu_deces else 'differe' }}">
+                        <span class="field-label">Décès (lieu)</span>
+                        <span class="field-value">{{ m.my_person.lieu_deces or 'Non renseigné' }}</span>
+                    </div>
+
+                    {% if m.my_person.profession or m.other_person.profession %}
+                        <div class="field-row {{ 'concorde' if m.my_person.profession == m.other_person.profession else 'differe' }}">
+                            <span class="field-label">Profession</span>
+                            <span class="field-value">{{ m.my_person.profession or 'Non renseignée' }}</span>
+                        </div>
+                    {% endif %}
+
+                    <div class="field-row {{ 'concorde' if m.matches.pere else 'differe' }}">
+                        <span class="field-label">Père</span>
+                        <span class="field-value">{{ m.details.pere1 }}</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.matches.mere else 'differe' }}">
+                        <span class="field-label">Mère</span>
+                        <span class="field-value">{{ m.details.mere1 }}</span>
+                    </div>
+
+                    <!-- Liste des valeurs préalablement rejetées pour cette personne -->
+                    {% if m.valeurs_rejetees_p1 %}
+                        <div style="margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid #334155;">
+                            <div style="font-size: 0.8rem; font-weight: 700; color: #f87171; text-transform: uppercase; margin-bottom: 8px;">
+                                🚫 Valeurs déjà rejetées pour cette personne ({{ m.valeurs_rejetees_p1|length }}) :
+                            </div>
+                            {% for r in m.valeurs_rejetees_p1 %}
+                                <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(239,68,68,0.1); padding: 4px 8px; border-radius: 6px; margin-bottom: 4px; font-size: 0.8rem; color: #fca5a5;">
+                                    <span>{{ r.champ }} : <strong>"{{ r.valeur_rejetee }}"</strong></span>
+                                    <form method="POST" action="{{ url_for('supprimer_valeur_rejetee', id=r.id) }}" style="margin: 0;" onsubmit="return confirm('Annuler le rejet de cette valeur ?');">
+                                        <button type="submit" style="background: none; border: none; color: #f87171; cursor: pointer; font-size: 0.75rem; text-decoration: underline;">Annuler</button>
+                                    </form>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <!-- Autre arbre (avec boutons copier ET rejeter) -->
+                <div class="person-box">
+                    <div class="person-box-header">
+                        <span>Autre arbre participant</span>
+                        <span class="owner-tag">Arbre de {{ m.other_owner }}</span>
+                    </div>
+
+                    <!-- Prénom -->
+                    <div class="field-row {{ 'concorde' if m.matches.prenom else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Prénom(s)</span>
+                            <div class="field-value">{{ m.other_person.prenom }}</div>
+                        </div>
+                        {% if m.other_person.prenom and m.my_person.prenom != m.other_person.prenom %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="prenom">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer le prénom &quot;{{ m.other_person.prenom }}&quot; comme FAUX pour votre personne ?');">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="prenom">
+                                    <input type="hidden" name="rejected_value" value="{{ m.other_person.prenom }}">
+                                    <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Nom -->
+                    <div class="field-row {{ 'concorde' if m.matches.nom else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Nom de famille</span>
+                            <div class="field-value">{{ m.other_person.nom }}</div>
+                        </div>
+                        {% if m.other_person.nom and m.my_person.nom != m.other_person.nom %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="nom">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer le nom &quot;{{ m.other_person.nom }}&quot; comme FAUX pour votre personne ?');">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="nom">
+                                    <input type="hidden" name="rejected_value" value="{{ m.other_person.nom }}">
+                                    <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Naissance (date) -->
+                    <div class="field-row {{ 'concorde' if m.matches.date_naissance else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Naissance (date)</span>
+                            <div class="field-value">{{ m.other_person.date_naissance or 'Non renseignée' }}</div>
+                        </div>
+                        {% if m.other_person.date_naissance and m.my_person.date_naissance != m.other_person.date_naissance %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="date_naissance">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer la date de naissance &quot;{{ m.other_person.date_naissance }}&quot; comme FAUSSE pour votre personne ?');">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="date_naissance">
+                                    <input type="hidden" name="rejected_value" value="{{ m.other_person.date_naissance }}">
+                                    <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Naissance (lieu) -->
+                    <div class="field-row {{ 'concorde' if m.matches.lieu_naissance else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Naissance (lieu)</span>
+                            <div class="field-value">{{ m.other_person.lieu_naissance or 'Non renseigné' }}</div>
+                        </div>
+                        {% if m.other_person.lieu_naissance and m.my_person.lieu_naissance != m.other_person.lieu_naissance %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="lieu_naissance">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer le lieu de naissance &quot;{{ m.other_person.lieu_naissance }}&quot; comme FAUX pour votre personne ?');">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="lieu_naissance">
+                                    <input type="hidden" name="rejected_value" value="{{ m.other_person.lieu_naissance }}">
+                                    <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Décès (date) -->
+                    <div class="field-row {{ 'concorde' if m.matches.date_deces else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Décès (date)</span>
+                            <div class="field-value">{{ m.other_person.date_deces or 'Non renseignée' }}</div>
+                        </div>
+                        {% if m.other_person.date_deces and m.my_person.date_deces != m.other_person.date_deces %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="date_deces">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer la date de décès &quot;{{ m.other_person.date_deces }}&quot; comme FAUSSE pour votre personne ?');">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="date_deces">
+                                    <input type="hidden" name="rejected_value" value="{{ m.other_person.date_deces }}">
+                                    <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Décès (lieu) -->
+                    <div class="field-row {{ 'concorde' if m.matches.lieu_deces else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Décès (lieu)</span>
+                            <div class="field-value">{{ m.other_person.lieu_deces or 'Non renseigné' }}</div>
+                        </div>
+                        {% if m.other_person.lieu_deces and m.my_person.lieu_deces != m.other_person.lieu_deces %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="lieu_deces">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                                <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer le lieu de décès &quot;{{ m.other_person.lieu_deces }}&quot; comme FAUX pour votre personne ?');">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="lieu_deces">
+                                    <input type="hidden" name="rejected_value" value="{{ m.other_person.lieu_deces }}">
+                                    <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Père -->
+                    <div class="field-row {{ 'concorde' if m.matches.pere else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Père</span>
+                            <div class="field-value">{{ m.details.pere2 }}</div>
+                        </div>
+                        {% if m.other_person.pere and not m.my_person.pere %}
+                            <form method="POST" action="{{ url_for('copier_parent_correspondance') }}" style="margin-left: 10px;">
+                                <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                <input type="hidden" name="target_parent_id" value="{{ m.other_person.pere.id }}">
+                                <input type="hidden" name="role" value="pere">
+                                <button type="submit" class="btn-copy-field" style="background: #16a34a;" title="Créer ce père dans mon arbre">👨‍👦 Ajouter ce père</button>
+                            </form>
+                        {% elif m.matches.pere %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                    <!-- Mère -->
+                    <div class="field-row {{ 'concorde' if m.matches.mere else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Mère</span>
+                            <div class="field-value">{{ m.details.mere2 }}</div>
+                        </div>
+                        {% if m.other_person.mere and not m.my_person.mere %}
+                            <form method="POST" action="{{ url_for('copier_parent_correspondance') }}" style="margin-left: 10px;">
+                                <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                <input type="hidden" name="target_parent_id" value="{{ m.other_person.mere.id }}">
+                                <input type="hidden" name="role" value="mere">
+                                <button type="submit" class="btn-copy-field" style="background: #16a34a;" title="Créer cette mère dans mon arbre">👩‍👦 Ajouter cette mère</button>
+                            </form>
+                        {% elif m.matches.mere %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
+                </div>
+            </div>
+        </div>
+
+    </div>
+<script>
+(function() {
+    var token = document.querySelector('meta[name="csrf-token"]');
+    if (!token) return;
+    document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(function(form) {
+        if (!form.querySelector('input[name="csrf_token"]')) {
+            var inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'csrf_token';
+            inp.value = token.getAttribute('content');
+            form.appendChild(inp);
+        }
+    });
+})();
+</script>
+</body>
+</html>

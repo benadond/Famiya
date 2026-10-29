@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fusion de fiches — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .fusion-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 2rem;
+            max-width: 800px;
+            margin: 0 auto;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+        }
+
+        .field-choice-row {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-bottom: 1rem;
+        }
+
+        .field-choice-title {
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: #38bdf8;
+            margin-bottom: 0.75rem;
+            text-transform: uppercase;
+        }
+
+        .choice-options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+        }
+
+        @media (max-width: 640px) {
+            .choice-options { grid-template-columns: 1fr; }
+        }
+
+        .choice-box {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            transition: border-color 0.15s ease;
+        }
+
+        .choice-box:hover {
+            border-color: #38bdf8;
+        }
+
+        .choice-box input[type="radio"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #38bdf8;
+        }
+
+        .btn-confirm-fusion {
+            width: 100%;
+            background: linear-gradient(135deg, #16a34a 0%, #22c55e 100%);
+            color: #ffffff;
+            font-weight: 800;
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.05rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
+            margin-top: 1.5rem;
+        }
+
+        .btn-confirm-fusion:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(22, 163, 74, 0.4);
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide" style="max-width: 900px; margin: 0 auto;">
+        {% set page_subtitle = '⚡ Fusionner deux fiches doublons' %}
+        {% include 'header.html' %}
+        <div style="margin-bottom: 1.5rem; text-align: center;">
+            <h1 style="color: #ffffff; font-size: 1.8rem; font-weight: 800; margin-bottom: 0.5rem;">
+                ⚡ Fusionner deux fiches
+            </h1>
+            <p style="color: #94a3b8; font-size: 0.95rem;">
+                Sélectionnez pour chaque champ la valeur à conserver. Tous les liens, unions, enfants et documents seront automatiquement conservés sur la personne fusionnée.
+            </p>
+        </div>
+
+        <form method="POST" action="{{ url_for('fusionner_doublon') }}" onsubmit="return confirm('⚠️ ATTENTION : Êtes-vous sûr de vouloir fusionner définitivement ces deux personnes ? La fiche en doublon sera supprimée et l\'ensemble des liens seront transférés.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="p1_id" value="{{ p1.id }}">
+            <input type="hidden" name="p2_id" value="{{ p2.id }}">
+            <input type="hidden" name="keep_id" value="{{ p1.id }}">
+
+            <!-- Prénom -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Prénom(s)</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_prenom" value="{{ p1.prenom }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.prenom }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_prenom" value="{{ p2.prenom }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.prenom }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Nom -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Nom de famille</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_nom" value="{{ p1.nom }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.nom }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_nom" value="{{ p2.nom }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.nom }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Nom de jeune fille -->
+            {% if p1.nom_jeune_fille or p2.nom_jeune_fille %}
+            <div class="field-choice-row">
+                <div class="field-choice-title">Nom de jeune fille</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_nom_jeune_fille" value="{{ p1.nom_jeune_fille or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.nom_jeune_fille or 'Aucun' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_nom_jeune_fille" value="{{ p2.nom_jeune_fille or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.nom_jeune_fille or 'Aucun' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Sexe -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Sexe</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_sexe" value="{{ p1.sexe or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.sexe or 'Non renseigné' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_sexe" value="{{ p2.sexe or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.sexe or 'Non renseigné' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Date de naissance -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Date de naissance</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_date_naissance" value="{{ p1.date_naissance or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.date_naissance or 'Non renseignée' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_date_naissance" value="{{ p2.date_naissance or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.date_naissance or 'Non renseignée' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Lieu de naissance -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Lieu de naissance</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_lieu_naissance" value="{{ p1.lieu_naissance or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.lieu_naissance or 'Non renseigné' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_lieu_naissance" value="{{ p2.lieu_naissance or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.lieu_naissance or 'Non renseigné' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Date de décès -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Date de décès</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_date_deces" value="{{ p1.date_deces or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.date_deces or 'Non renseignée' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_date_deces" value="{{ p2.date_deces or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.date_deces or 'Non renseignée' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Lieu de décès -->
+            <div class="field-choice-row">
+                <div class="field-choice-title">Lieu de décès</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_lieu_deces" value="{{ p1.lieu_deces or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.lieu_deces or 'Non renseigné' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_lieu_deces" value="{{ p2.lieu_deces or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.lieu_deces or 'Non renseigné' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Profession -->
+            {% if p1.profession or p2.profession %}
+            <div class="field-choice-row">
+                <div class="field-choice-title">Profession</div>
+                <div class="choice-options">
+                    <label class="choice-box">
+                        <input type="radio" name="field_profession" value="{{ p1.profession or '' }}" checked>
+                        <span>Fiche A (#{{ p1.id }}) : <strong>{{ p1.profession or 'Non renseignée' }}</strong></span>
+                    </label>
+                    <label class="choice-box">
+                        <input type="radio" name="field_profession" value="{{ p2.profession or '' }}">
+                        <span>Fiche B (#{{ p2.id }}) : <strong>{{ p2.profession or 'Non renseignée' }}</strong></span>
+                    </label>
+                </div>
+            </div>
+            {% endif %}
+
+            <button type="submit" class="btn-confirm-fusion">
+                ⚡ Confirmer et exécuter la fusion
+            </button>
+        </form>
+
+        <div style="text-align: center; margin-top: 1.25rem;">
+            <a href="{{ url_for('liste_doublons') }}" style="color: #94a3b8; text-decoration: none; font-size: 0.9rem;">← Annuler et revenir aux doublons</a>
+        </div>
+    </div>
+</body>
+</html>

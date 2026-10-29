@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Définir les parents — {{ personne.prenom }} {{ personne.nom }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-medium">
+        {% set page_subtitle = 'Définir / modifier la filiation parentale' %}
+        {% include 'header.html' %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Carte d'information sur la filiation actuelle -->
+        <div class="card-details" style="margin-bottom: 1.5rem;">
+            <h2>Personne concernée : {{ personne.prenom }} {{ personne.nom }}</h2>
+            <div style="margin-top: 0.75rem; padding: 12px; background: #0f172a; border-radius: 8px; border: 1px solid #334155;">
+                <strong>Filiation parentale actuelle :</strong>
+                {% if personne.union_parentale %}
+                    <span style="color: #38bdf8; font-weight: 600;">
+                        Union : {{ personne.union_parentale.label_couple }}
+                    </span>
+                    <form method="POST" style="display: inline; margin-left: 1rem;">
+                        <input type="hidden" name="action" value="retirer">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-danger" style="padding: 4px 10px; font-size: 0.8rem;" onclick="return confirm('Voulez-vous vraiment retirer la filiation parentale de cette personne ?');">
+                            ❌ Retirer la filiation
+                        </button>
+                    </form>
+                {% else %}
+                    <span class="text-muted">Aucune union parentale rattachée (parents non renseignés).</span>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Option 1 : Rattacher à une union parentale existante -->
+        <div class="card-details" style="margin-bottom: 1.5rem;">
+            <h2>Option 1 : Rattacher à un couple / union existant(e) dans la base</h2>
+            <form method="POST">
+                <input type="hidden" name="action" value="rattacher_union">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="union_id">Choisir le couple parental :</label>
+                    <select id="union_id" name="union_id" class="form-control" required>
+                        <option value="">-- Sélectionner une union existante --</option>
+                        {% for u in toutes_unions %}
+                            <option value="{{ u.id }}" {% if personne.union_parentale_id == u.id %}selected{% endif %}>
+                                {{ u.label_couple }} {% if u.enfants %}({{ u.enfants|length }} enfant(s)){% else %}(aucun enfant){% endif %}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary">🔗 Rattacher à ce couple</button>
+            </form>
+        </div>
+
+        <!-- Option 2 : Créer une union parentale à partir de profils existants -->
+        <div class="card-details" style="margin-bottom: 1.5rem;">
+            <h2>Option 2 : Créer une union parentale avec des personnes existantes</h2>
+            <p style="font-size: 0.9rem; color: #94a3b8; margin-bottom: 1rem;">
+                Sélectionnez deux parents ou un seul parent parmi les personnes enregistrées.
+            </p>
+            <form method="POST">
+                <input type="hidden" name="action" value="creer_union">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="pere_id">Père / Conjoint 1 :</label>
+                        <select id="pere_id" name="pere_id" class="form-control">
+                            <option value="">-- Sélectionner le père (optionnel) --</option>
+                            {% for p in toutes_personnes %}
+                                <option value="{{ p.id }}">{{ p.prenom }} {{ p.nom }} {% if p.nom_jeune_fille %}({{ p.ne_accord }} {{ p.nom_jeune_fille }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="mere_id">Mère / Conjoint 2 :</label>
+                        <select id="mere_id" name="mere_id" class="form-control">
+                            <option value="">-- Sélectionner la mère (optionnel) --</option>
+                            {% for p in toutes_personnes %}
+                                <option value="{{ p.id }}">{{ p.prenom }} {{ p.nom }} {% if p.nom_jeune_fille %}({{ p.ne_accord }} {{ p.nom_jeune_fille }}){% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="type_union">Type d'union parentale :</label>
+                    <select id="type_union" name="type_union" class="form-control">
+                        <option value="mariage" selected>Mariage</option>
+                        <option value="union_libre">Union libre</option>
+                        <option value="pacte">PACS / Pacte</option>
+                        <option value="autre">Autre</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary">➕ Créer l'union et rattacher {{ personne.prenom }}</button>
+            </form>
+        </div>
+
+        <!-- Option 3 : Créer de nouveaux profils de parents (Création rapide) -->
+        <div class="card-details">
+            <h2>Option 3 : Créer de nouveaux profils de parents (Création rapide)</h2>
+            <p style="font-size: 0.9rem; color: #94a3b8; margin-bottom: 1rem;">
+                Si le père ou la mère n'existe pas encore dans la base, vous pouvez saisir directement leurs informations pour créer leurs profils.
+            </p>
+            <form method="POST">
+                <input type="hidden" name="action" value="creer_nouveaux_parents">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                    
+                    <!-- Formulaire du Père -->
+                    <div style="flex: 1; min-width: 250px; background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #334155;">
+                        <h3 style="font-size: 1rem; color: #38bdf8; margin-bottom: 0.75rem;">👨 Nouveau Père (optionnel)</h3>
+                        <div class="form-group" style="margin-bottom: 0.5rem;">
+                            <label for="nouveau_pere_prenom">Prénom :</label>
+                            <input type="text" id="nouveau_pere_prenom" name="nouveau_pere_prenom" class="form-control" placeholder="ex: Jean">
+                        </div>
+                        <div class="form-group">
+                            <label for="nouveau_pere_nom">Nom de famille :</label>
+                            <input type="text" id="nouveau_pere_nom" name="nouveau_pere_nom" class="form-control" value="{{ personne.nom }}" placeholder="ex: {{ personne.nom }}">
+                        </div>
+                    </div>
+
+                    <!-- Formulaire de la Mère -->
+                    <div style="flex: 1; min-width: 250px; background: #0f172a; padding: 14px; border-radius: 8px; border: 1px solid #334155;">
+                        <h3 style="font-size: 1rem; color: #ec4899; margin-bottom: 0.75rem;">👩 Nouvelle Mère (optionnelle)</h3>
+                        <div class="form-group" style="margin-bottom: 0.5rem;">
+                            <label for="nouveau_mere_prenom">Prénom :</label>
+                            <input type="text" id="nouveau_mere_prenom" name="nouveau_mere_prenom" class="form-control" placeholder="ex: Marie Louise">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.5rem;">
+                            <label for="nouveau_mere_nom">Nom marital / usuel :</label>
+                            <input type="text" id="nouveau_mere_nom" name="nouveau_mere_nom" class="form-control" value="{{ personne.nom }}" placeholder="ex: {{ personne.nom }}">
+                        </div>
+                        <div class="form-group">
+                            <label for="nouveau_mere_jeune_fille">Nom de jeune fille / naissance :</label>
+                            <input type="text" id="nouveau_mere_jeune_fille" name="nouveau_mere_jeune_fille" class="form-control" placeholder="ex: Bernard">
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="form-group" style="margin-top: 1rem; margin-bottom: 1rem;">
+                    <label for="type_union_nouveau">Type d'union parentale :</label>
+                    <select id="type_union_nouveau" name="type_union" class="form-control">
+                        <option value="mariage" selected>Mariage</option>
+                        <option value="union_libre">Union libre</option>
+                        <option value="pacte">PACS / Pacte</option>
+                        <option value="autre">Autre</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="background-color: #059669; border-color: #059669;">
+                    ✨ Créer le(s) profil(s) et rattacher {{ personne.prenom }}
+                </button>
+            </form>
+        </div>
+
+    </div>
+</body>
+</html>

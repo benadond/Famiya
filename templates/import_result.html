@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Résultat de l'import GEDCOM - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-medium">
+        {% set page_subtitle = '🎉 Importation GEDCOM réussie !' %}
+        {% include 'header.html' %}
+
+        <div class="card-details">
+            <h2>Résumé de l'importation</h2>
+            <ul style="font-size: 1.1rem; line-height: 2;">
+                <li>👤 <strong>Personnes créées :</strong> {{ nb_personnes }}</li>
+                <li>🔗 <strong>Liens de filiation (Parents) :</strong> {{ nb_filiations }}</li>
+                <li>💍 <strong>Unions / Mariages créés :</strong> {{ nb_unions }}</li>
+            </ul>
+        </div>
+
+        <div style="margin-top: 2rem; display: flex; gap: 1rem;">
+            <a href="/personnes" class="btn btn-primary">Voir la liste des personnes →</a>
+            <a href="/import" class="btn btn-secondary">Importer un autre fichier</a>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,428 @@
+<style>
+    /* ---- Header base ---- */
+    .header-nav {
+        position: relative;
+        z-index: 5000;
+    }
+
+    /* ---- Dropdown desktop ---- */
+    .famiya-dropdown {
+        position: relative;
+        display: inline-block;
+        z-index: 5000;
+    }
+
+    .famiya-dropdown.open,
+    .famiya-dropdown:hover {
+        z-index: 5001;
+    }
+
+    .famiya-dropdown-trigger {
+        font-size: 0.85rem;
+        padding: 0.45rem 0.95rem;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+
+    .famiya-dropdown-menu {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        margin-top: 0.35rem;
+        background-color: var(--card-bg, #111726);
+        border: 1px solid var(--border-color, #1e293b);
+        border-radius: 8px;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 4px 12px rgba(0, 0, 0, 0.5);
+        min-width: 210px;
+        z-index: 99999;
+        padding: 0.4rem;
+    }
+
+    .famiya-dropdown:hover .famiya-dropdown-menu,
+    .famiya-dropdown.open .famiya-dropdown-menu {
+        display: block;
+    }
+
+    .famiya-dropdown-item {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.55rem 0.85rem;
+        color: var(--text-primary, #f8fafc);
+        text-decoration: none;
+        font-size: 0.85rem;
+        font-weight: 500;
+        border-radius: 6px;
+        transition: background-color 0.15s ease, color 0.15s ease;
+    }
+
+    .famiya-dropdown-item:hover {
+        background-color: rgba(2, 132, 199, 0.15);
+        color: #38bdf8;
+    }
+
+    /* ---- Hamburger button (mobile only) ---- */
+    .hamburger-btn {
+        display: none;
+        background: transparent;
+        border: 1px solid var(--border-color, #1e293b);
+        border-radius: 8px;
+        color: var(--text-primary, #f8fafc);
+        width: 44px;
+        height: 44px;
+        cursor: pointer;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.3rem;
+        flex-shrink: 0;
+        transition: background-color 0.15s ease;
+    }
+
+    .hamburger-btn:hover {
+        background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    /* ---- Mobile overlay nav ---- */
+    .mobile-nav-overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(9, 13, 22, 0.85);
+        z-index: 9000;
+    }
+
+    .mobile-nav-overlay.open {
+        display: block;
+    }
+
+    .mobile-nav-panel {
+        position: absolute;
+        top: 0;
+        right: 0;
+        width: min(85vw, 320px);
+        height: 100%;
+        background: var(--card-bg, #111726);
+        border-left: 1px solid var(--border-color, #1e293b);
+        box-shadow: -10px 0 30px rgba(0, 0, 0, 0.6);
+        display: flex;
+        flex-direction: column;
+        padding: 1.25rem 1rem;
+        gap: 0.4rem;
+        overflow-y: auto;
+        transform: translateX(100%);
+        transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .mobile-nav-overlay.open .mobile-nav-panel {
+        transform: translateX(0);
+    }
+
+    .mobile-nav-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+        padding-bottom: 0.75rem;
+        border-bottom: 1px solid var(--border-color, #1e293b);
+    }
+
+    .mobile-nav-title {
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--text-primary, #f8fafc);
+    }
+
+    .mobile-nav-close {
+        background: transparent;
+        border: none;
+        color: var(--text-secondary, #94a3b8);
+        font-size: 1.5rem;
+        cursor: pointer;
+        padding: 4px;
+        line-height: 1;
+        border-radius: 6px;
+        transition: color 0.15s;
+    }
+
+    .mobile-nav-close:hover {
+        color: var(--text-primary, #f8fafc);
+    }
+
+    .mobile-nav-link {
+        display: flex;
+        align-items: center;
+        gap: 0.65rem;
+        padding: 0.75rem 0.85rem;
+        color: var(--text-primary, #f8fafc);
+        text-decoration: none;
+        font-size: 0.925rem;
+        font-weight: 500;
+        border-radius: 8px;
+        transition: background-color 0.15s ease;
+        min-height: 44px;
+    }
+
+    .mobile-nav-link:hover {
+        background-color: rgba(255, 255, 255, 0.06);
+    }
+
+    .mobile-nav-link.accent {
+        color: #38bdf8;
+    }
+
+    .mobile-nav-link.danger {
+        color: #f87171;
+    }
+
+    .mobile-nav-link.admin {
+        color: #c084fc;
+    }
+
+    .mobile-nav-separator {
+        height: 1px;
+        background: var(--border-color, #1e293b);
+        margin: 0.4rem 0;
+    }
+
+    .mobile-nav-section-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: var(--text-muted, #64748b);
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        padding: 0.6rem 0.85rem 0.2rem;
+    }
+
+    /* ---- User bar — mobile compact ---- */
+    .header-user-bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 0.875rem;
+        background: var(--card-bg, #111726);
+        padding: 6px 14px;
+        border-radius: 8px;
+        border: 1px solid var(--border-color, #1e293b);
+    }
+
+    /* ---- Desktop nav (hidden on mobile) ---- */
+    .desktop-nav {
+        margin-top: 1rem;
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    /* ================================================
+       RESPONSIVE — Mobile
+       ================================================ */
+    @media (max-width: 768px) {
+        .hamburger-btn {
+            display: inline-flex;
+        }
+
+        /* Hide desktop nav on mobile */
+        .desktop-nav {
+            display: none;
+        }
+
+        /* Compact user bar on mobile — show only name */
+        .header-user-bar {
+            padding: 6px 10px;
+            font-size: 0.8rem;
+            gap: 6px;
+        }
+
+        /* Hide separator and secondary links in header user bar on mobile */
+        .header-user-bar .header-user-sep,
+        .header-user-bar .header-user-link-admin,
+        .header-user-bar .header-user-link-profil,
+        .header-user-bar .header-user-link-deco {
+            display: none;
+        }
+
+        /* Guest buttons: show only icons or shorten */
+        .header-guest-btns .btn {
+            padding: 0.45rem 0.7rem;
+            font-size: 0.8rem;
+        }
+
+        /* Tighten top bar */
+        .header-top-row {
+            gap: 0.5rem;
+        }
+    }
+</style>
+
+<header class="header-nav" style="margin-bottom: 2rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border-color, #1e293b);">
+    <div class="header-top-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: nowrap; gap: 0.75rem;">
+        <!-- Logo + subtitle -->
+        <div style="min-width: 0; flex-shrink: 1;">
+            <h1 style="margin: 0; font-size: 1.6rem; letter-spacing: -0.02em;">
+                <a href="{{ url_for('home') }}" style="color: var(--text-primary, #f8fafc); text-decoration: none; font-weight: 700;">Famiya</a>
+            </h1>
+            <p class="subtitle" style="margin-top: 2px; font-size: 0.85rem; color: var(--text-secondary, #94a3b8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                {{ page_subtitle if page_subtitle else 'Généalogie collaborative' }}
+            </p>
+        </div>
+
+        <!-- Right side: user info + hamburger -->
+        <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+            {% if current_user.is_authenticated %}
+                <div class="header-user-bar">
+                    <span style="color: var(--text-primary, #f8fafc); font-weight: 600; white-space: nowrap;">👤 {{ current_user.nom_affichage }}</span>
+                    {% if current_user.is_admin %}
+                        <span class="header-user-sep" style="color: #475569;">|</span>
+                        <a href="{{ url_for('admin_dashboard') }}" class="header-user-link-admin" style="color: #c084fc; text-decoration: none; font-weight: 600; font-size: 0.8rem; white-space: nowrap;">👑 Admin</a>
+                    {% endif %}
+                    <span class="header-user-sep" style="color: #475569;">|</span>
+                    <a href="{{ url_for('profil') }}" class="header-user-link-profil" style="color: var(--text-secondary, #94a3b8); text-decoration: none; font-weight: 500; font-size: 0.8rem; white-space: nowrap;">⚙️ Profil</a>
+                    <span class="header-user-sep" style="color: #475569;">|</span>
+                    <a href="{{ url_for('deconnexion') }}" class="header-user-link-deco" style="color: #f87171; text-decoration: none; font-weight: 500; font-size: 0.8rem; white-space: nowrap;">🚪 Déco</a>
+                </div>
+            {% else %}
+                <div class="header-guest-btns" style="display: flex; gap: 8px; align-items: center;">
+                    <a href="{{ url_for('connexion') }}" class="btn btn-secondary" style="padding: 0.45rem 1rem; font-size: 0.85rem; border-radius: 8px; text-decoration: none; border: 1px solid var(--border-color, #1e293b); color: var(--text-primary, #f8fafc);">Se connecter</a>
+                    <a href="{{ url_for('inscription') }}" class="btn btn-primary" style="padding: 0.45rem 1rem; font-size: 0.85rem; border-radius: 8px; text-decoration: none; background-color: var(--accent, #0284c7); color: #ffffff;">S'inscrire</a>
+                </div>
+            {% endif %}
+
+            <!-- Hamburger — mobile only -->
+            <button class="hamburger-btn" id="hamburger-btn" onclick="openMobileNav()" aria-label="Ouvrir le menu" aria-expanded="false">
+                ☰
+            </button>
+        </div>
+    </div>
+
+    <!-- Desktop Navigation Bar -->
+    <nav class="desktop-nav">
+        <a href="{{ url_for('home') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">Accueil</a>
+        
+        {% if current_user.is_authenticated %}
+            <!-- Menu déroulant Mon arbre -->
+            <div class="famiya-dropdown">
+                <button type="button" class="btn btn-secondary famiya-dropdown-trigger" onclick="toggleFamiyaDropdown(event)">
+                    🌳 Mon arbre <span style="font-size: 0.75rem; color: var(--text-secondary, #94a3b8);">▾</span>
+                </button>
+                <div class="famiya-dropdown-menu">
+                    <a href="{{ url_for('arbre_vue') }}" class="famiya-dropdown-item">🌳 Voir l'arbre</a>
+                    <a href="{{ url_for('liste_personnes') }}" class="famiya-dropdown-item">📋 Liste des personnes</a>
+                    <a href="{{ url_for('correspondances') }}" class="famiya-dropdown-item">🔗 Correspondances</a>
+                    <a href="{{ url_for('liste_doublons') }}" class="famiya-dropdown-item">👯 Doublons</a>
+                </div>
+            </div>
+
+            <a href="{{ url_for('recherche_publique') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">🔍 Rechercher</a>
+            
+            {% if current_user.is_admin %}
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem; border-color: rgba(192, 132, 252, 0.4); color: #c084fc;">Espace Admin</a>
+            {% endif %}
+        {% else %}
+            <a href="{{ url_for('recherche_publique') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">🔍 Rechercher</a>
+            <a href="{{ url_for('connexion') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">Se connecter</a>
+            <a href="{{ url_for('inscription') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">S'inscrire</a>
+        {% endif %}
+    </nav>
+</header>
+
+<!-- Mobile Navigation Overlay -->
+<div class="mobile-nav-overlay" id="mobile-nav-overlay" onclick="closeMobileNavOnOverlay(event)" role="dialog" aria-modal="true" aria-label="Menu de navigation">
+    <div class="mobile-nav-panel" id="mobile-nav-panel">
+        <div class="mobile-nav-header">
+            <span class="mobile-nav-title">🌳 Famiya</span>
+            <button class="mobile-nav-close" onclick="closeMobileNav()" aria-label="Fermer le menu">✕</button>
+        </div>
+
+        <!-- Navigation links -->
+        <a href="{{ url_for('home') }}" class="mobile-nav-link">🏠 Accueil</a>
+
+        {% if current_user.is_authenticated %}
+            <div class="mobile-nav-separator"></div>
+            <div class="mobile-nav-section-label">Mon arbre</div>
+            <a href="{{ url_for('arbre_vue') }}" class="mobile-nav-link">🌳 Voir l'arbre</a>
+            <a href="{{ url_for('liste_personnes') }}" class="mobile-nav-link">📋 Liste des personnes</a>
+            <a href="{{ url_for('correspondances') }}" class="mobile-nav-link">🔗 Correspondances</a>
+            <a href="{{ url_for('liste_doublons') }}" class="mobile-nav-link">👯 Doublons</a>
+
+            <div class="mobile-nav-separator"></div>
+            <a href="{{ url_for('recherche_publique') }}" class="mobile-nav-link">🔍 Rechercher</a>
+
+            {% if current_user.is_admin %}
+                <div class="mobile-nav-separator"></div>
+                <a href="{{ url_for('admin_dashboard') }}" class="mobile-nav-link admin">👑 Espace Admin</a>
+            {% endif %}
+
+            <div class="mobile-nav-separator"></div>
+            <div class="mobile-nav-section-label">Mon compte</div>
+            <a href="{{ url_for('profil') }}" class="mobile-nav-link">⚙️ Profil</a>
+            <a href="{{ url_for('deconnexion') }}" class="mobile-nav-link danger">🚪 Déconnexion</a>
+        {% else %}
+            <div class="mobile-nav-separator"></div>
+            <a href="{{ url_for('recherche_publique') }}" class="mobile-nav-link">🔍 Rechercher</a>
+            <div class="mobile-nav-separator"></div>
+            <a href="{{ url_for('connexion') }}" class="mobile-nav-link accent">🔑 Se connecter</a>
+            <a href="{{ url_for('inscription') }}" class="mobile-nav-link">✨ S'inscrire</a>
+        {% endif %}
+    </div>
+</div>
+
+<script type="text/javascript">
+    // Desktop dropdown
+    function toggleFamiyaDropdown(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        var container = event.currentTarget.closest('.famiya-dropdown');
+        if (container) {
+            container.classList.toggle('open');
+        }
+    }
+
+    document.addEventListener('click', function(e) {
+        var dropdowns = document.querySelectorAll('.famiya-dropdown.open');
+        dropdowns.forEach(function(d) {
+            if (!d.contains(e.target)) {
+                d.classList.remove('open');
+            }
+        });
+    });
+
+    // Mobile nav
+    function openMobileNav() {
+        var overlay = document.getElementById('mobile-nav-overlay');
+        var btn = document.getElementById('hamburger-btn');
+        if (overlay) {
+            overlay.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+        if (btn) btn.setAttribute('aria-expanded', 'true');
+    }
+
+    function closeMobileNav() {
+        var overlay = document.getElementById('mobile-nav-overlay');
+        var btn = document.getElementById('hamburger-btn');
+        if (overlay) {
+            overlay.classList.remove('open');
+            document.body.style.overflow = '';
+        }
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function closeMobileNavOnOverlay(event) {
+        // Close only if clicking directly on the overlay (not the panel)
+        if (event.target === document.getElementById('mobile-nav-overlay')) {
+            closeMobileNav();
+        }
+    }
+
+    // Close on Escape
+    document.addEventListener('keydown', function(e) {
+        if ((e.key === 'Escape' || e.keyCode === 27) && document.getElementById('mobile-nav-overlay').classList.contains('open')) {
+            closeMobileNav();
+        }
+    });
+</script>
+<meta name="csrf-token" content="{{ csrf_token() }}">

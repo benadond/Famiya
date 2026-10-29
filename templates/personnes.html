@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liste des Personnes - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-wide">
+        {% set page_subtitle = 'Liste des personnes enregistrées' %}
+        {% include 'header.html' %}
+
+        {% if admin_view_user %}
+            <div style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 12px; padding: 12px 18px; margin-bottom: 20px; color: #e9d5ff; font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div>
+                    <strong>👑 CONSULTATION ADMIN EN LECTURE SEULE :</strong> Liste des personnes de <span style="color: #ffffff; font-weight: 700;">{{ admin_view_user.nom_affichage }}</span> ({{ admin_view_user.email }}).
+                </div>
+                <div style="display: flex; gap: 8px;">
+                    <a href="{{ url_for('admin_user_tree', user_id=admin_view_user.id) }}" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;">🌳 Voir son arbre visuel</a>
+                    <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;">← Tableau de bord Admin</a>
+                </div>
+            </div>
+        {% else %}
+            <div style="margin-top: -10px; margin-bottom: 20px; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
+                <a href="/personne/ajouter" class="btn btn-primary">+ Ajouter une personne</a>
+                <a href="/import" class="btn btn-secondary">📥 Importer un GEDCOM</a>
+                <a href="/export" class="btn btn-secondary">📤 Exporter en GEDCOM</a>
+            </div>
+        {% endif %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if personnes %}
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Personne</th>
+                        <th>Statut</th>
+                        <th>Parents</th>
+                        <th>Conjoint(s)</th>
+                        <th>Enfant(s)</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in personnes %}
+                    {% set p_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=p.id) if admin_view_user else url_for('fiche_personne', id=p.id) %}
+                    <tr>
+                        <td>{{ p.id }}</td>
+                        <td>
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <img src="{{ p.photo_url }}" alt="" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid {% if p.sexe == 'F' %}#ec4899{% elif p.sexe == 'M' %}#3b82f6{% else %}#94a3b8{% endif %}; flex-shrink: 0;">
+                                <div>
+                                    <a href="{{ p_link }}" class="btn-link" style="font-weight: 700;">
+                                        {{ p.prenom }} {{ p.nom }}
+                                    </a>
+                                    {% if p.nom_jeune_fille %}
+                                        <span class="text-muted" style="font-size: 0.8rem; display: block;">({{ p.ne_accord }} {{ p.nom_jeune_fille }})</span>
+                                    {% endif %}
+                                    {% if p.profession %}
+                                        <span class="text-muted" style="font-size: 0.8rem; display: block;">💼 {{ p.profession }}</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge badge-{{ p.statut_vital or 'inconnu' }}">
+                                {{ p.statut_vital or 'inconnu' }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if p.pere or p.mere %}
+                                {% if p.pere %}
+                                    {% set pere_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=p.pere.id) if admin_view_user else url_for('fiche_personne', id=p.pere.id) %}
+                                    <div style="font-size: 0.85rem;">👨 <a href="{{ pere_link }}" class="btn-link">{{ p.pere.prenom }} {{ p.pere.nom }}</a></div>
+                                {% endif %}
+                                {% if p.mere %}
+                                    {% set mere_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=p.mere.id) if admin_view_user else url_for('fiche_personne', id=p.mere.id) %}
+                                    <div style="font-size: 0.85rem;">👩 <a href="{{ mere_link }}" class="btn-link">{{ p.mere.prenom }} {{ p.mere.nom }}</a></div>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set conjoints = [] %}
+                            {% for u in p.unions %}
+                                {% set c = u.autre_conjoint(p.id) %}
+                                {% if c %}
+                                    {% set _ = conjoints.append(c) %}
+                                {% endif %}
+                            {% endfor %}
+                            {% if conjoints %}
+                                {% for c in conjoints[:2] %}
+                                    {% set c_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=c.id) if admin_view_user else url_for('fiche_personne', id=c.id) %}
+                                    <a href="{{ c_link }}" class="btn-link">{{ c.prenom }} {{ c.nom }}</a>{% if not loop.last and conjoints|length <= 2 %}, {% endif %}
+                                {% endfor %}
+                                {% if conjoints|length > 2 %}
+                                    <span class="badge-count" title="Total : {{ conjoints|length }} conjoints">+{{ conjoints|length - 2 }}</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% set enfants = p.enfants %}
+                            {% if enfants %}
+                                {% for e in enfants[:2] %}
+                                    {% set e_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=e.id) if admin_view_user else url_for('fiche_personne', id=e.id) %}
+                                    <a href="{{ e_link }}" class="btn-link">{{ e.prenom }} {{ e.nom }}</a>{% if not loop.last and enfants|length <= 2 %}, {% endif %}
+                                {% endfor %}
+                                {% if enfants|length > 2 %}
+                                    <span class="badge-count" title="Total : {{ enfants|length }} enfants">+{{ enfants|length - 2 }}</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted">-</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a href="{{ p_link }}" class="btn-link">Voir fiche →</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p style="margin-top: 1rem;">Aucune personne enregistrée pour le moment.</p>
+        {% endif %}
+
+        <div style="margin-top: 2rem;">
+            <a href="/" class="btn-link">← Retour à l'accueil</a>
+        </div>
+    </div>
+</body>
+</html>

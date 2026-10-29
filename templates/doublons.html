@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Détection des Doublons — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .dup-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+            transition: border-color 0.2s ease;
+        }
+
+        .dup-card:hover {
+            border-color: #38bdf8;
+        }
+
+        .dup-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.25rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 1px solid #334155;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+
+        .dup-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .badge-confiance {
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .badge-fort { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
+        .badge-moyen { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+        .badge-faible { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+        .side-by-side {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.25rem;
+            margin-bottom: 1.25rem;
+        }
+
+        @media (max-width: 768px) {
+            .side-by-side { grid-template-columns: 1fr; }
+        }
+
+        .person-box {
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 1.25rem;
+        }
+
+        .person-box-header {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #38bdf8;
+            margin-bottom: 1rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .field-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 12px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            font-size: 0.9rem;
+        }
+
+        .field-label { color: #94a3b8; font-size: 0.85rem; }
+        .field-value { font-weight: 600; text-align: right; }
+
+        .concorde { background: rgba(34, 197, 94, 0.1); color: #4ade80; border-left: 3px solid #22c55e; }
+        .differe { background: rgba(245, 158, 11, 0.1); color: #fbbf24; border-left: 3px solid #f59e0b; }
+
+        .btn-merge {
+            width: 100%;
+            background: linear-gradient(135deg, #0284c7 0%, #3b82f6 100%);
+            color: #ffffff;
+            font-weight: 700;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            font-size: 0.95rem;
+            cursor: pointer;
+            text-align: center;
+            text-decoration: none;
+            display: block;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+        }
+
+        .btn-merge:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(2, 132, 199, 0.4);
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide">
+        {% set page_subtitle = 'Détection des doublons internes' %}
+        {% include 'header.html' %}
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+            <p style="color: #94a3b8; margin: 0; font-size: 0.95rem;">
+                Doublons potentiels détectés : <strong style="color: #38bdf8;">{{ duplicates|length }}</strong> paire(s).
+            </p>
+            <div style="font-size: 0.85rem; color: #64748b;">
+                <span style="color: #22c55e;">■ Concorde (Vert)</span> &nbsp;|&nbsp; <span style="color: #f59e0b;">■ Diffère (Orange)</span>
+            </div>
+        </div>
+
+        {% if not duplicates %}
+            <div style="background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 3rem; text-align: center; color: #94a3b8;">
+                <div style="font-size: 2.5rem; margin-bottom: 1rem;">✨</div>
+                <h3 style="color: #ffffff; font-size: 1.2rem; margin-bottom: 0.5rem;">Aucun doublon détecté dans votre arbre</h3>
+                <p style="font-size: 0.9rem;">
+                    Toutes les personnes enregistrées dans votre arbre paraissent uniques et sans chevauchement.
+                </p>
+            </div>
+        {% else %}
+            {% for d in duplicates %}
+                <div class="dup-card">
+                    <div class="dup-header">
+                        <div class="dup-title">
+                            <span>👯</span> {{ d.my_person.prenom }} {{ d.my_person.nom }} ↔ {{ d.other_person.prenom }} {{ d.other_person.nom }}
+                            <span style="color: #64748b; font-weight: 400; font-size: 0.9rem;">(Score : {{ d.score }}%)</span>
+                        </div>
+                        <span class="badge-confiance {{ d.confiance_badge_class }}">
+                            Confiance {{ d.confiance_label }}
+                        </span>
+                    </div>
+
+                    <div class="side-by-side">
+                        <!-- Fiche A -->
+                        <div class="person-box">
+                            <div class="person-box-header">Fiche A (ID: #{{ d.my_person.id }})</div>
+                            <div class="field-row {{ 'concorde' if d.matches.prenom else 'differe' }}">
+                                <span class="field-label">Prénom(s)</span>
+                                <span class="field-value">{{ d.my_person.prenom }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.nom else 'differe' }}">
+                                <span class="field-label">Nom</span>
+                                <span class="field-value">{{ d.my_person.nom }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.date_naissance else 'differe' }}">
+                                <span class="field-label">Naissance (date)</span>
+                                <span class="field-value">{{ d.my_person.date_naissance or 'Non renseignée' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.lieu_naissance else 'differe' }}">
+                                <span class="field-label">Naissance (lieu)</span>
+                                <span class="field-value">{{ d.my_person.lieu_naissance or 'Non renseigné' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.date_deces else 'differe' }}">
+                                <span class="field-label">Décès (date)</span>
+                                <span class="field-value">{{ d.my_person.date_deces or 'Non renseignée' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.lieu_deces else 'differe' }}">
+                                <span class="field-label">Décès (lieu)</span>
+                                <span class="field-value">{{ d.my_person.lieu_deces or 'Non renseigné' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.pere else 'differe' }}">
+                                <span class="field-label">Père</span>
+                                <span class="field-value">{{ d.details.pere1 }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.mere else 'differe' }}">
+                                <span class="field-label">Mère</span>
+                                <span class="field-value">{{ d.details.mere1 }}</span>
+                            </div>
+                        </div>
+
+                        <!-- Fiche B -->
+                        <div class="person-box">
+                            <div class="person-box-header">Fiche B (ID: #{{ d.other_person.id }})</div>
+                            <div class="field-row {{ 'concorde' if d.matches.prenom else 'differe' }}">
+                                <span class="field-label">Prénom(s)</span>
+                                <span class="field-value">{{ d.other_person.prenom }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.nom else 'differe' }}">
+                                <span class="field-label">Nom</span>
+                                <span class="field-value">{{ d.other_person.nom }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.date_naissance else 'differe' }}">
+                                <span class="field-label">Naissance (date)</span>
+                                <span class="field-value">{{ d.other_person.date_naissance or 'Non renseignée' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.lieu_naissance else 'differe' }}">
+                                <span class="field-label">Naissance (lieu)</span>
+                                <span class="field-value">{{ d.other_person.lieu_naissance or 'Non renseigné' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.date_deces else 'differe' }}">
+                                <span class="field-label">Décès (date)</span>
+                                <span class="field-value">{{ d.other_person.date_deces or 'Non renseignée' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.lieu_deces else 'differe' }}">
+                                <span class="field-label">Décès (lieu)</span>
+                                <span class="field-value">{{ d.other_person.lieu_deces or 'Non renseigné' }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.pere else 'differe' }}">
+                                <span class="field-label">Père</span>
+                                <span class="field-value">{{ d.details.pere2 }}</span>
+                            </div>
+                            <div class="field-row {{ 'concorde' if d.matches.mere else 'differe' }}">
+                                <span class="field-label">Mère</span>
+                                <span class="field-value">{{ d.details.mere2 }}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <a href="{{ url_for('fusionner_doublon', p1_id=d.my_person.id, p2_id=d.other_person.id) }}" class="btn-merge">
+                        ⚡ Choisir et fusionner ces deux fiches
+                    </a>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+</body>
+</html>

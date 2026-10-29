@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Famiya — Généalogie Collaborative</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --bg-color: #090d16;
+            --card-bg: #111726;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --text-muted: #64748b;
+            --accent: #0284c7;
+            --accent-hover: #0369a1;
+            --border-color: #1e293b;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: var(--font-family);
+            margin: 0;
+            padding: 0;
+            line-height: 1.6;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        .landing-wrapper {
+            max-width: 960px;
+            margin: 0 auto;
+            padding: 2rem 1.5rem 6rem 1.5rem;
+        }
+
+        /* Hero */
+        .hero {
+            text-align: center;
+            max-width: 760px;
+            margin: 2rem auto 5rem auto;
+        }
+
+        .hero-title {
+            font-size: 3rem;
+            font-weight: 700;
+            letter-spacing: -0.03em;
+            line-height: 1.15;
+            color: var(--text-primary);
+            margin: 0 0 1.5rem 0;
+        }
+
+        .hero-subtitle {
+            font-size: 1.15rem;
+            color: var(--text-secondary);
+            font-weight: 400;
+            margin: 0 auto 2.5rem auto;
+            max-width: 620px;
+            line-height: 1.6;
+        }
+
+        .hero-actions {
+            display: flex;
+            justify-content: center;
+            gap: 1rem;
+            flex-wrap: wrap;
+        }
+
+        /* Buttons Linear / Notion style */
+        .btn-minimal-primary {
+            background-color: var(--accent);
+            color: #ffffff;
+            font-size: 0.95rem;
+            font-weight: 600;
+            padding: 0.75rem 1.6rem;
+            border-radius: 8px;
+            text-decoration: none;
+            transition: background-color 0.15s ease, transform 0.15s ease;
+            border: 1px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-minimal-primary:hover {
+            background-color: var(--accent-hover);
+        }
+
+        .btn-minimal-secondary {
+            background-color: transparent;
+            color: var(--text-primary);
+            font-size: 0.95rem;
+            font-weight: 500;
+            padding: 0.75rem 1.6rem;
+            border-radius: 8px;
+            text-decoration: none;
+            border: 1px solid var(--border-color);
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .btn-minimal-secondary:hover {
+            background-color: rgba(255, 255, 255, 0.04);
+            border-color: #475569;
+        }
+
+        /* 3-Point Features Grid */
+        .features-section {
+            margin-bottom: 5rem;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 1.5rem;
+        }
+
+        .feature-item {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 2rem;
+        }
+
+        .feature-number {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: var(--accent);
+            letter-spacing: 0.05em;
+            margin-bottom: 1.25rem;
+        }
+
+        .feature-item-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--text-primary);
+            margin: 0 0 0.65rem 0;
+            letter-spacing: -0.01em;
+        }
+
+        .feature-item-desc {
+            font-size: 0.925rem;
+            color: var(--text-secondary);
+            margin: 0;
+            line-height: 1.55;
+        }
+
+        .public-search-banner {
+            background-color: var(--card-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 2.5rem 2rem;
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+
+        .public-search-banner h3 {
+            font-size: 1.3rem;
+            margin-top: 0;
+            margin-bottom: 0.75rem;
+        }
+
+        .public-search-banner p {
+            color: var(--text-secondary);
+            font-size: 0.95rem;
+            max-width: 580px;
+            margin: 0 auto 1.5rem auto;
+        }
+
+        /* Minimal Footer */
+        .landing-footer {
+            text-align: center;
+            padding-top: 2rem;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1rem;
+        }
+
+        @media (max-width: 640px) {
+            .hero-title {
+                font-size: 2.2rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="landing-wrapper">
+        <!-- Navigation Header Unifiée -->
+        {% set page_subtitle = 'Généalogie collaborative' %}
+        {% include 'header.html' %}
+
+        <!-- Hero Section -->
+        <main>
+            <section class="hero">
+                <h1 class="hero-title">La généalogie collaborative, réinventée.</h1>
+                <p class="hero-subtitle">
+                    Construisez votre arbre familial, découvrez des correspondances automatiques entre lignées et préservez la mémoire de vos ancêtres au même endroit.
+                </p>
+                <div class="hero-actions">
+                    {% if current_user.is_authenticated %}
+                        <a href="{{ url_for('arbre_vue') }}" class="btn-minimal-primary">Accéder à mon espace</a>
+                    {% else %}
+                        <a href="{{ url_for('inscription') }}" class="btn-minimal-primary">S'inscrire gratuitement</a>
+                        <a href="{{ url_for('recherche_publique') }}" class="btn-minimal-secondary">🔍 Rechercher un ancêtre</a>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- 3-Point Features -->
+            <section class="features-section">
+                <div class="features-grid">
+                    <div class="feature-item">
+                        <div class="feature-number">01 / VISUALISATION</div>
+                        <h3 class="feature-item-title">Arbre généalogique clair</h3>
+                        <p class="feature-item-desc">Une représentation d'équerre fluide et lisible pour parcourir facilement les générations et les filiations familiales.</p>
+                    </div>
+
+                    <div class="feature-item">
+                        <div class="feature-number">02 / COLLABORATION</div>
+                        <h3 class="feature-item-title">Correspondances croisées</h3>
+                        <p class="feature-item-desc">Détectez automatiquement les ancêtres communs avec les autres arbres et enrichissez vos fiches de manière assistée.</p>
+                    </div>
+
+                    <div class="feature-item">
+                        <div class="feature-number">03 / ARCHIVAGE</div>
+                        <h3 class="feature-item-title">Sources & GEDCOM</h3>
+                        <p class="feature-item-desc">Rattachez vos actes d'état civil et conservez la pleine propriété de vos données grâce à l'import-export GEDCOM standard.</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Bannière d'accès à la Recherche Publique -->
+            <section class="public-search-banner">
+                <h3>🔍 Recherche publique d'ancêtres</h3>
+                <p>Recherchez parmi les personnes figurant dans les arbres généalogiques partagés par la communauté Famiya.</p>
+                <a href="{{ url_for('recherche_publique') }}" class="btn-minimal-secondary">Accéder à la page de recherche</a>
+            </section>
+        </main>
+
+        <!-- Minimal Footer -->
+        <footer class="landing-footer">
+            <div>Famiya — Plateforme de généalogie</div>
+            <div>Données privées protégées</div>
+        </footer>
+    </div>
+</body>
+</html>

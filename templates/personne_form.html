@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-medium">
+        {% set page_subtitle = title %}
+        {% include 'header.html' %}
+
+        <form method="POST" enctype="multipart/form-data" class="card-details form-container">
+            {{ form.hidden_tag() }}
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.nom.label }}
+                    {{ form.nom(class="form-control") }}
+                    {% for error in form.nom.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.prenom.label }}
+                    {{ form.prenom(class="form-control") }}
+                    {% for error in form.prenom.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.photo.label }}
+                {{ form.photo(class="form-control") }}
+                {% for error in form.photo.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.nom_jeune_fille.label }}
+                    {{ form.nom_jeune_fille(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.surnom.label }}
+                    {{ form.surnom(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.profession.label }}
+                    {{ form.profession(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.sexe.label }}
+                    {{ form.sexe(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.statut_vital.label }}
+                    {{ form.statut_vital(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.confidentialite.label }}
+                    {{ form.confidentialite(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.date_naissance.label }}
+                    {{ form.date_naissance(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.lieu_naissance.label }}
+                    {{ form.lieu_naissance(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.date_deces.label }}
+                    {{ form.date_deces(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.lieu_deces.label }}
+                    {{ form.lieu_deces(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.notes.label }}
+                {{ form.notes(class="form-control", rows="4") }}
+            </div>
+
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem;">
+                {{ form.submit(class="btn btn-primary") }}
+                <a href="/personnes" class="btn btn-secondary">Annuler</a>
+            </div>
+        </form>
+    </div>
+</body>
+</html>

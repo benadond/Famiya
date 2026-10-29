@@ -1,0 +1,35 @@
+0 HEAD
+1 SOUR Test
+1 GEDC
+2 VERS 5.5.1
+2 FORM LINEAGE-LINKED
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Jean /Dupont/
+1 SEX M
+1 BIRT
+2 DATE 15 MAR 1880
+2 PLAC Paris, France
+1 DEAT
+2 DATE 1945
+2 PLAC Lyon, France
+0 @I2@ INDI
+1 NAME Marie /Bernard/
+1 SEX F
+1 BIRT
+2 DATE ABT 1885
+2 PLAC Bordeaux, France
+0 @I3@ INDI
+1 NAME Pierre /Dupont/
+1 SEX M
+1 BIRT
+2 DATE 10 JUN 1910
+2 PLAC Nantes, France
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 MARR
+2 DATE 20 OCT 1908
+2 PLAC Bordeaux, France
+0 TRLR

@@ -1,0 +1,2506 @@
+import os
+import uuid
+import re
+import unicodedata
+from datetime import datetime
+from functools import wraps
+from difflib import SequenceMatcher
+from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import text
+from werkzeug.utils import secure_filename
+from werkzeug.security import generate_password_hash, check_password_hash
+from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
+from flask_wtf.csrf import CSRFProtect, generate_csrf
+from forms import PersonneForm, UnionForm, SourceForm, DocumentForm, GedcomImportForm, InscriptionForm, ConnexionForm, ProfilForm
+
+app = Flask(__name__)
+csrf = CSRFProtect(app)
+
+# Configuration
+app.config['SECRET_KEY'] = os.environ.get('FAMIYA_SECRET_KEY', 'dev-secret-key-famiya-2026-CHANGE-EN-PROD')
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///famiya.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+# Sécurité des cookies de session
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+# True en production (HTTPS), False en local (HTTP)
+app.config['SESSION_COOKIE_SECURE'] = not bool(os.environ.get('FLASK_DEBUG', ''))
+
+# Dossier d'upload pour les fichiers dans static/uploads
+UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads')
+os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+
+db = SQLAlchemy(app)
+
+with app.app_context():
+    db.create_all()
+    try:
+        db.session.execute(text("ALTER TABLE personne ADD COLUMN photo VARCHAR(255)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE user ADD COLUMN arbre_tout_prive BOOLEAN DEFAULT 0"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE user ADD COLUMN masquer_contemporains BOOLEAN DEFAULT 0"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE user ADD COLUMN mode_confidentialite VARCHAR(30) DEFAULT 'prive'"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE user ADD COLUMN confidentialite_arbre VARCHAR(30) DEFAULT 'prive'"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+login_manager = LoginManager(app)
+login_manager.login_view = 'connexion'
+login_manager.login_message = "Veuillez vous connecter pour accéder à cette page."
+login_manager.login_message_category = "warning"
+
+@login_manager.user_loader
+def load_user(user_id):
+    return db.session.get(User, int(user_id))
+
+# Modèle Utilisateur
+class User(db.Model, UserMixin):
+    __tablename__ = 'user'
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=True, nullable=False, index=True)
+    password_hash = db.Column(db.String(255), nullable=False)
+    nom_affichage = db.Column(db.String(100), nullable=False)
+    partage_correspondances = db.Column(db.Boolean, default=False, nullable=False)
+    arbre_tout_prive = db.Column(db.Boolean, default=False, nullable=False)
+    masquer_contemporains = db.Column(db.Boolean, default=False, nullable=False)
+    mode_confidentialite = db.Column(db.String(30), default='prive', nullable=False)
+    confidentialite_arbre = db.Column(db.String(30), default='prive', nullable=False)
+    is_admin = db.Column(db.Boolean, default=False, nullable=False)
+    date_creation = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def confidentialite_arbre_effective(self):
+        val = getattr(self, 'confidentialite_arbre', None) or getattr(self, 'mode_confidentialite', None)
+        if val in ['public', 'contemporains_masques', 'prive']:
+            return val
+        if getattr(self, 'arbre_tout_prive', False):
+            return 'prive'
+        if getattr(self, 'masquer_contemporains', False):
+            return 'contemporains_masques'
+        return 'public'
+
+    @property
+    def mode_confidentialite_effective(self):
+        return self.confidentialite_arbre_effective
+
+    personnes = db.relationship('Personne', back_populates='user', lazy=True, cascade='all, delete-orphan')
+    unions = db.relationship('Union', back_populates='user', lazy=True, cascade='all, delete-orphan')
+    sources = db.relationship('Source', back_populates='user', lazy=True, cascade='all, delete-orphan')
+    documents = db.relationship('Document', back_populates='user', lazy=True, cascade='all, delete-orphan')
+
+    def set_password(self, password):
+        self.password_hash = generate_password_hash(password)
+
+    def check_password(self, password):
+        return check_password_hash(self.password_hash, password)
+
+    def __repr__(self):
+        return f'<User {self.email}>'
+
+# Modèle Personne
+class Personne(db.Model):
+    __tablename__ = 'personne'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    user = db.relationship('User', back_populates='personnes')
+
+    nom = db.Column(db.String(100), nullable=False)
+    prenom = db.Column(db.String(100), nullable=False)
+    nom_jeune_fille = db.Column(db.String(100), nullable=True)
+    surnom = db.Column(db.String(100), nullable=True)
+    profession = db.Column(db.String(150), nullable=True)
+    sexe = db.Column(db.String(20), nullable=True)
+    statut_vital = db.Column(db.String(20), nullable=True, default='inconnu')
+    confidentialite = db.Column(db.String(20), nullable=False, default='publique')
+    date_naissance = db.Column(db.String(100), nullable=True)
+    lieu_naissance = db.Column(db.String(150), nullable=True)
+    date_deces = db.Column(db.String(100), nullable=True)
+    lieu_deces = db.Column(db.String(150), nullable=True)
+    notes = db.Column(db.Text, nullable=True)
+    photo = db.Column(db.String(255), nullable=True)
+
+    @property
+    def is_private(self):
+        val = (self.confidentialite or '').lower().strip()
+        return val in ['privee', 'privée', 'private']
+
+    @property
+    def photo_url(self):
+        if self.photo:
+            return f"/static/uploads/{self.photo}"
+        if self.sexe == 'F':
+            return "/static/img/avatar_female.svg"
+        elif self.sexe == 'M':
+            return "/static/img/avatar_male.svg"
+        return "/static/img/avatar_neutral.svg"
+
+    # Filiation basée sur l'Union parentale
+    union_parentale_id = db.Column(db.Integer, db.ForeignKey('union.id'), nullable=True)
+    union_parentale = db.relationship('Union', foreign_keys=[union_parentale_id])
+
+    @property
+    def pere(self):
+        if self.union_parentale:
+            c1 = self.union_parentale.conjoint1
+            c2 = self.union_parentale.conjoint2
+            if c1 and c1.sexe == 'M': return c1
+            if c2 and c2.sexe == 'M': return c2
+            if c1 and c1.sexe != 'F': return c1
+            if c2 and c2.sexe != 'F': return c2
+        return None
+
+    @property
+    def mere(self):
+        if self.union_parentale:
+            c1 = self.union_parentale.conjoint1
+            c2 = self.union_parentale.conjoint2
+            if c1 and c1.sexe == 'F': return c1
+            if c2 and c2.sexe == 'F': return c2
+            if c1 and c1.sexe != 'M': return c1
+            if c2 and c2.sexe != 'M': return c2
+        return None
+
+    @property
+    def pere_id(self):
+        p = self.pere
+        return p.id if p else None
+
+    @property
+    def mere_id(self):
+        m = self.mere
+        return m.id if m else None
+
+    @property
+    def ne_accord(self):
+        if self.sexe == 'F':
+            return 'née'
+        elif self.sexe == 'M':
+            return 'né'
+        return 'né(e)'
+
+    @property
+    def enfants(self):
+        unions_ids = [u.id for u in self.unions]
+        if not unions_ids:
+            return []
+        return Personne.query.filter(
+            (Personne.user_id == self.user_id) &
+            (Personne.union_parentale_id.in_(unions_ids))
+        ).all()
+
+    @property
+    def unions(self):
+        raw_unions = Union.query.filter(
+            (Union.user_id == self.user_id) &
+            ((Union.conjoint1_id == self.id) | (Union.conjoint2_id == self.id))
+        ).all()
+
+        seen_couples = set()
+        unique_unions = []
+
+        for u in raw_unions:
+            c1 = u.conjoint1_id or 0
+            c2 = u.conjoint2_id or 0
+            pair_key = tuple(sorted([c1, c2]))
+            if pair_key not in seen_couples:
+                seen_couples.add(pair_key)
+                unique_unions.append(u)
+
+        return unique_unions
+
+    def __repr__(self):
+        return f'<Personne {self.prenom} {self.nom}>'
+
+
+# Modèle Union
+class Union(db.Model):
+    __tablename__ = 'union'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    user = db.relationship('User', back_populates='unions')
+
+    conjoint1_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=True)
+    conjoint2_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=True)
+
+    type_union = db.Column(db.String(50), nullable=True, default='mariage')
+    date_union = db.Column(db.String(100), nullable=True)
+    lieu_union = db.Column(db.String(150), nullable=True)
+    notes = db.Column(db.Text, nullable=True)
+
+    conjoint1 = db.relationship('Personne', foreign_keys=[conjoint1_id])
+    conjoint2 = db.relationship('Personne', foreign_keys=[conjoint2_id])
+
+    @property
+    def enfants(self):
+        return Personne.query.filter_by(user_id=self.user_id, union_parentale_id=self.id).all()
+
+    @property
+    def label_couple(self):
+        c1 = f"{self.conjoint1.prenom} {self.conjoint1.nom}" if self.conjoint1 else "Inconnu"
+        c2 = f"{self.conjoint2.prenom} {self.conjoint2.nom}" if self.conjoint2 else "Inconnu"
+        if not self.conjoint1 and not self.conjoint2:
+            return f"Union #{self.id}"
+        return f"{c1} & {c2}"
+
+    def autre_conjoint(self, personne_id):
+        if self.conjoint1_id == personne_id:
+            return self.conjoint2
+        elif self.conjoint2_id == personne_id:
+            return self.conjoint1
+        return None
+
+    def __repr__(self):
+        return f'<Union {self.id}: {self.conjoint1} & {self.conjoint2}>'
+
+
+class CorrespondanceStatut(db.Model):
+    __tablename__ = 'correspondance_statut'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    my_person_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
+    other_person_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
+    statut = db.Column(db.String(20), nullable=False, default='nouveau')  # 'nouveau', 'confirme', 'decline'
+    date_mise_a_jour = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    user = db.relationship('User', backref='correspondance_statuts')
+    my_person = db.relationship('Personne', foreign_keys=[my_person_id])
+    other_person = db.relationship('Personne', foreign_keys=[other_person_id])
+
+    __table_args__ = (
+        db.UniqueConstraint('user_id', 'my_person_id', 'other_person_id', name='_user_match_uc'),
+    )
+
+
+class ValeurRejetee(db.Model):
+    __tablename__ = 'valeur_rejetee'
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    personne_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
+    champ = db.Column(db.String(50), nullable=False)
+    valeur_rejetee = db.Column(db.String(255), nullable=False)
+    date_rejet = db.Column(db.DateTime, default=datetime.utcnow)
+
+    user = db.relationship('User', backref='valeurs_rejetees')
+    personne = db.relationship('Personne', backref='valeurs_rejetees')
+
+
+def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lieu_union=None, user_id=None):
+    if not c1_id and not c2_id:
+        return None
+
+    if c1_id and c2_id and c1_id == c2_id:
+        c2_id = None
+
+    if user_id is None:
+        user_id = current_user.id if current_user.is_authenticated else 1
+
+    existing = None
+    if c1_id and c2_id:
+        existing = Union.query.filter(
+            (Union.user_id == user_id) &
+            (((Union.conjoint1_id == c1_id) & (Union.conjoint2_id == c2_id)) |
+             ((Union.conjoint1_id == c2_id) & (Union.conjoint2_id == c1_id)))
+        ).first()
+    elif c1_id:
+        existing = Union.query.filter(
+            (Union.user_id == user_id) &
+            (Union.conjoint1_id == c1_id) & (Union.conjoint2_id == None)
+        ).first()
+    elif c2_id:
+        existing = Union.query.filter(
+            (Union.user_id == user_id) &
+            (Union.conjoint1_id == c2_id) & (Union.conjoint2_id == None)
+        ).first()
+
+    if existing:
+        if date_union and not existing.date_union:
+            existing.date_union = date_union
+        if lieu_union and not existing.lieu_union:
+            existing.lieu_union = lieu_union
+        if type_union and existing.type_union == 'mariage' and type_union != 'mariage':
+            existing.type_union = type_union
+        return existing
+
+    new_u = Union(
+        user_id=user_id,
+        conjoint1_id=c1_id,
+        conjoint2_id=c2_id,
+        type_union=type_union or 'mariage',
+        date_union=date_union,
+        lieu_union=lieu_union
+    )
+    db.session.add(new_u)
+    db.session.flush()
+    return new_u
+
+
+def cleanup_duplicate_unions():
+    try:
+        all_unions = Union.query.all()
+        grouped = {}
+
+        for u in all_unions:
+            c1 = u.conjoint1_id or 0
+            c2 = u.conjoint2_id or 0
+            pair_key = (u.user_id, tuple(sorted([c1, c2])))
+            if pair_key not in grouped:
+                grouped[pair_key] = []
+            grouped[pair_key].append(u)
+
+        deleted_count = 0
+        for pair_key, union_list in grouped.items():
+            if len(union_list) > 1:
+                union_list.sort(key=lambda x: x.id)
+                primary_union = union_list[0]
+                dup_unions = union_list[1:]
+
+                for dup in dup_unions:
+                    enfants = Personne.query.filter_by(user_id=dup.user_id, union_parentale_id=dup.id).all()
+                    for child in enfants:
+                        child.union_parentale_id = primary_union.id
+
+                    db.session.delete(dup)
+                    deleted_count += 1
+
+        if deleted_count > 0:
+            db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+
+# Modèle Source
+class Source(db.Model):
+    __tablename__ = 'source'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    user = db.relationship('User', back_populates='sources')
+
+    personne_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False)
+
+    titre = db.Column(db.String(200), nullable=False)
+    type_source = db.Column(db.String(50), nullable=True, default='acte')
+    reference = db.Column(db.String(255), nullable=True)
+    date_consultation = db.Column(db.String(100), nullable=True)
+    notes = db.Column(db.Text, nullable=True)
+
+    personne = db.relationship('Personne', backref=db.backref('sources', cascade='all, delete-orphan', lazy=True))
+
+    def __repr__(self):
+        return f'<Source {self.titre}>'
+
+
+# Modèle Document
+class Document(db.Model):
+    __tablename__ = 'document'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    user = db.relationship('User', back_populates='documents')
+
+    source_id = db.Column(db.Integer, db.ForeignKey('source.id'), nullable=False)
+
+    nom_fichier = db.Column(db.String(255), nullable=False)
+    nom_original = db.Column(db.String(255), nullable=False)
+    mimetype = db.Column(db.String(100), nullable=True)
+    date_upload = db.Column(db.String(100), nullable=True)
+
+    source = db.relationship('Source', backref=db.backref('documents', cascade='all, delete-orphan', lazy=True))
+
+    @property
+    def is_image(self):
+        return self.mimetype and self.mimetype.startswith('image/')
+
+    @property
+    def is_pdf(self):
+        return self.mimetype and 'pdf' in self.mimetype
+
+    def __repr__(self):
+        return f'<Document {self.nom_original}>'
+
+
+def get_person_choices(exclude_id=None, user_id=None):
+    if user_id is None and current_user.is_authenticated:
+        user_id = current_user.id
+    
+    personnes = Personne.query.filter_by(user_id=user_id).order_by(Personne.nom, Personne.prenom).all()
+    choices = [(0, '-- Aucun / Inconnu --')]
+    for p in personnes:
+        if exclude_id is None or p.id != exclude_id:
+            choices.append((p.id, f"{p.prenom} {p.nom} (ID: {p.id})"))
+    return choices
+
+
+
+
+def build_family_tree_data(target_person, gen_haut=2, gen_bas=2):
+    persons = {}
+    allowed_ancestor_spouses = {}  # ancestor_id -> set of allowed spouse_ids in direct lineage
+
+    def collect_ancestor_lineage(person, depth):
+        if not person or depth > gen_haut:
+            return
+        if depth < gen_haut:
+            if person.pere:
+                if person.mere_id:
+                    allowed_ancestor_spouses.setdefault(person.pere.id, set()).add(person.mere_id)
+                collect_ancestor_lineage(person.pere, depth + 1)
+            if person.mere:
+                if person.pere_id:
+                    allowed_ancestor_spouses.setdefault(person.mere.id, set()).add(person.pere_id)
+                collect_ancestor_lineage(person.mere, depth + 1)
+
+    collect_ancestor_lineage(target_person, 0)
+
+    def add_person(person, gen_depth, is_target=False):
+        if person.id not in persons:
+            # Pour les ancêtres (gen_depth < 0), ne garder que le conjoint de la lignée directe
+            if gen_depth < 0:
+                allowed_spouses = allowed_ancestor_spouses.get(person.id, set())
+                valid_unions = [
+                    u for u in person.unions
+                    if u.autre_conjoint(person.id) and u.autre_conjoint(person.id).id in allowed_spouses
+                ]
+            else:
+                valid_unions = [u for u in person.unions if u.autre_conjoint(person.id)]
+
+            persons[person.id] = {
+                'id': person.id,
+                'nom': person.nom,
+                'prenom': person.prenom,
+                'nom_jeune_fille': person.nom_jeune_fille,
+                'ne_accord': person.ne_accord,
+                'sexe': person.sexe or '',
+                'date_naissance': person.date_naissance or '',
+                'lieu_naissance': person.lieu_naissance or '',
+                'date_deces': person.date_deces or '',
+                'lieu_deces': person.lieu_deces or '',
+                'statut_vital': person.statut_vital,
+                'pere_id': person.pere_id,
+                'mere_id': person.mere_id,
+                'photo_url': person.photo_url,
+                'gen': gen_depth,
+                'is_target': is_target,
+                'unions': [
+                    {
+                        'id': u.autre_conjoint(person.id).id,
+                        'type': u.type_union or 'mariage',
+                        'date': u.date_union or '',
+                        'lieu': u.lieu_union or ''
+                    }
+                    for u in valid_unions
+                ]
+            }
+
+            # Inclure les conjoints autorisés s'ils n'y sont pas encore
+            for u in valid_unions:
+                conj = u.autre_conjoint(person.id)
+                if conj and conj.id not in persons:
+                    add_person(conj, gen_depth, is_target=False)
+
+    def get_ancestors(person, depth):
+        if not person or depth > gen_haut:
+            return
+        add_person(person, -depth, is_target=(person.id == target_person.id))
+        if depth < gen_haut:
+            if person.pere:
+                get_ancestors(person.pere, depth + 1)
+            if person.mere:
+                get_ancestors(person.mere, depth + 1)
+
+    def get_descendants(person, depth):
+        if not person or depth > gen_bas:
+            return
+        add_person(person, depth, is_target=(person.id == target_person.id))
+        if depth < gen_bas:
+            for enfant in person.enfants:
+                get_descendants(enfant, depth + 1)
+
+    get_ancestors(target_person, 0)
+    get_descendants(target_person, 0)
+
+    return list(persons.values())
+
+
+def extract_year_from_string(date_str):
+    if not date_str:
+        return None
+    match = re.search(r'\b(1[0-9]{3}|20[0-9]{2})\b', str(date_str))
+    if match:
+        return int(match.group(1))
+    return None
+
+def is_personne_contemporaine(personne):
+    if not personne:
+        return False
+
+    # Une personne clairement décédée (date de décès présente ou statut décédé) n'est pas contemporaine
+    if personne.date_deces or (personne.statut_vital == 'decede') or (personne.statut_vital == 'décédé'):
+        return False
+
+    birth_year = extract_year_from_string(personne.date_naissance)
+    current_year = datetime.utcnow().year
+
+    # Pas de date de décès ET (née il y a moins de 80 ans OU date de naissance inconnue) -> masquée
+    if birth_year is None:
+        return True
+
+    age = current_year - birth_year
+
+    # Naissance il y a plus de ~110 ans -> clairement décédée -> visible
+    if age >= 110:
+        return False
+
+    # Née il y a moins de 80 ans -> masquée
+    if age < 80:
+        return True
+
+    return False
+
+
+def should_anonymize_person_for_public(personne):
+    if not personne or not personne.user:
+        return True
+
+    owner = personne.user
+    mode = getattr(owner, 'mode_confidentialite_effective', 'prive')
+
+    # 1. Mode 100% privé
+    if mode == 'prive' or not owner.partage_correspondances or getattr(owner, 'arbre_tout_prive', False):
+        return True
+
+    # 2. Réglage individuel de confidentialité de la personne
+    if personne.is_private:
+        return True
+
+    # 3. Mode "Masquer les personnes contemporaines"
+    if mode == 'contemporains_masques' or getattr(owner, 'masquer_contemporains', False):
+        if is_personne_contemporaine(personne):
+            return True
+
+    return False
+
+
+def build_public_family_tree_data(target_person, gen_haut=2, gen_bas=2):
+    if not target_person or not target_person.user:
+        return []
+
+    owner = target_person.user
+    if not owner.partage_correspondances or getattr(owner, 'arbre_tout_prive', False):
+        return []
+
+    raw_tree = build_family_tree_data(target_person, gen_haut, gen_bas)
+    
+    # Anonymiser strictement côté serveur les personnes masquées / protégées
+    public_tree = []
+    for p_data in raw_tree:
+        p_obj = Personne.query.get(p_data['id'])
+        if p_obj and should_anonymize_person_for_public(p_obj):
+            anonymized_p = {
+                'id': p_data['id'],
+                'nom': 'Personne',
+                'prenom': 'privée',
+                'nom_jeune_fille': None,
+                'ne_accord': '',
+                'sexe': p_data.get('sexe', ''),
+                'date_naissance': '',
+                'lieu_naissance': '',
+                'date_deces': '',
+                'lieu_deces': '',
+                'statut_vital': '',
+                'pere_id': p_data.get('pere_id'),
+                'mere_id': p_data.get('mere_id'),
+                'photo_url': '/static/img/avatar_neutral.svg',
+                'gen': p_data.get('gen', 0),
+                'is_target': p_data.get('is_target', False),
+                'is_private': True,
+                'unions': [
+                    {
+                        'id': u['id'],
+                        'type': u.get('type', 'mariage'),
+                        'date': '',
+                        'lieu': ''
+                    }
+                    for u in p_data.get('unions', [])
+                ]
+            }
+            public_tree.append(anonymized_p)
+        else:
+            if isinstance(p_data, dict):
+                p_data['is_private'] = False
+            public_tree.append(p_data)
+            
+    return public_tree
+
+
+MONTHS_EN_TO_FR = {
+    'JAN': 'janvier', 'FEB': 'février', 'MAR': 'mars', 'APR': 'avril',
+    'MAY': 'mai', 'JUN': 'juin', 'JUL': 'juillet', 'AUG': 'août',
+    'SEP': 'septembre', 'OCT': 'octobre', 'NOV': 'novembre', 'DEC': 'décembre'
+}
+KEYWORDS_EN_TO_FR = {
+    'ABT': 'vers', 'EST': 'vers', 'CAL': 'vers', 'BEF': 'avant', 'AFT': 'après'
+}
+
+MONTHS_FR_TO_EN = {
+    'janvier': 'JAN', 'janv': 'JAN', 'février': 'FEB', 'fevrier': 'FEB', 'févr': 'FEB',
+    'fevr': 'FEB', 'mars': 'MAR', 'avril': 'APR', 'avr': 'APR', 'mai': 'MAY',
+    'juin': 'JUN', 'juillet': 'JUL', 'juill': 'JUL', 'août': 'AUG', 'aout': 'AUG',
+    'septembre': 'SEP', 'sept': 'SEP', 'octobre': 'OCT', 'oct': 'OCT',
+    'novembre': 'NOV', 'nov': 'NOV', 'décembre': 'DEC', 'decembre': 'DEC', 'déc': 'DEC'
+}
+KEYWORDS_FR_TO_EN = {
+    'vers': 'ABT', 'environ': 'ABT', 'avant': 'BEF', 'après': 'AFT', 'apres': 'AFT'
+}
+
+def convert_gedcom_date_to_french(date_str):
+    """Convertit une date GEDCOM (10 MAR 1910, ABT 1945) en français lisible (10 mars 1910, vers 1945)."""
+    if not date_str:
+        return ''
+    tokens = date_str.strip().split()
+    res = []
+    for t in tokens:
+        u = t.upper()
+        if u in KEYWORDS_EN_TO_FR:
+            res.append(KEYWORDS_EN_TO_FR[u])
+        elif u == 'BET':
+            res.append('entre')
+        elif u == 'AND':
+            res.append('et')
+        elif u in MONTHS_EN_TO_FR:
+            res.append(MONTHS_EN_TO_FR[u])
+        else:
+            res.append(t)
+    return ' '.join(res)
+
+def convert_french_date_to_gedcom(date_str):
+    """Convertit une date française (10 mars 1910, vers 1945) au format GEDCOM standard (10 MAR 1910, ABT 1945)."""
+    if not date_str:
+        return ''
+    tokens = date_str.strip().split()
+    res = []
+    for t in tokens:
+        l = t.lower().rstrip('.')
+        u = t.upper()
+        if l in KEYWORDS_FR_TO_EN:
+            res.append(KEYWORDS_FR_TO_EN[l])
+        elif l == 'entre':
+            res.append('BET')
+        elif l == 'et':
+            res.append('AND')
+        elif l in MONTHS_FR_TO_EN:
+            res.append(MONTHS_FR_TO_EN[l])
+        elif u in KEYWORDS_EN_TO_FR or u in MONTHS_EN_TO_FR:
+            res.append(u)
+        else:
+            res.append(t)
+    return ' '.join(res)
+
+
+def parse_and_import_gedcom(filepath, user_id=None):
+    """Analyse un fichier GEDCOM (.ged) avec la bibliothèque python-gedcom
+    et importe personnes, filiations et unions dans SQLite pour un utilisateur."""
+    if user_id is None:
+        user_id = current_user.id if current_user.is_authenticated else 1
+
+    from gedcom.parser import Parser
+    from gedcom.element.individual import IndividualElement
+    from gedcom.element.family import FamilyElement
+
+    # 1. Lecture du fichier avec python-gedcom (strict=False pour tolérer les variations de format)
+    gedcom_parser = Parser()
+    gedcom_parser.parse_file(filepath, False)
+
+    root_elements = gedcom_parser.get_root_child_elements()
+
+    # 2. Création des Personnes à partir des enregistrements INDI
+    gedcom_map = {}  # pointer GEDCOM (@I1@) -> id en base
+    nb_personnes = 0
+
+    for element in root_elements:
+        if not isinstance(element, IndividualElement):
+            continue
+
+        pointer = element.get_pointer()
+
+        # Nom et prénom
+        try:
+            (prenom, nom) = element.get_name()
+        except Exception:
+            prenom, nom = 'Inconnu', 'Inconnu'
+        prenom = prenom.strip() or 'Inconnu'
+        nom = nom.strip() or 'Inconnu'
+
+        # Sexe
+        try:
+            sexe = element.get_gender() or ''
+        except Exception:
+            sexe = ''
+
+        # Naissance
+        try:
+            birth_data = element.get_birth_data()
+            birt_date = birth_data[0] if len(birth_data) > 0 else ''
+            birt_plac = birth_data[1] if len(birth_data) > 1 else ''
+        except Exception:
+            birt_date, birt_plac = '', ''
+
+        # Décès
+        try:
+            death_data = element.get_death_data()
+            deat_date = death_data[0] if len(death_data) > 0 else ''
+            deat_plac = death_data[1] if len(death_data) > 1 else ''
+        except Exception:
+            deat_date, deat_plac = '', ''
+
+        birt_date_fr = convert_gedcom_date_to_french(birt_date)
+        deat_date_fr = convert_gedcom_date_to_french(deat_date)
+        statut_vital = 'décédé' if deat_date_fr or deat_plac else 'inconnu'
+
+        p = Personne(
+            user_id=user_id,
+            nom=nom,
+            prenom=prenom,
+            sexe=sexe,
+            statut_vital=statut_vital,
+            confidentialite='publique',
+            date_naissance=birt_date_fr,
+            lieu_naissance=birt_plac,
+            date_deces=deat_date_fr,
+            lieu_deces=deat_plac
+        )
+        db.session.add(p)
+        db.session.flush()  # Récupère p.id immédiatement
+        gedcom_map[pointer] = p.id
+        nb_personnes += 1
+
+    # 3. Création des filiations et des unions d'après les enregistrements FAM
+    nb_filiations = 0
+    nb_unions = 0
+
+    for element in root_elements:
+        if not isinstance(element, FamilyElement):
+            continue
+
+        # Récupérer les membres de la famille via la bibliothèque
+        try:
+            husbands = gedcom_parser.get_family_members(element, "HUSB")
+            husb_pointer = husbands[0].get_pointer() if husbands else None
+        except Exception:
+            husb_pointer = None
+
+        try:
+            wives = gedcom_parser.get_family_members(element, "WIFE")
+            wife_pointer = wives[0].get_pointer() if wives else None
+        except Exception:
+            wife_pointer = None
+
+        try:
+            children = gedcom_parser.get_family_members(element, "CHIL")
+        except Exception:
+            children = []
+
+        husb_db_id = gedcom_map.get(husb_pointer) if husb_pointer else None
+        wife_db_id = gedcom_map.get(wife_pointer) if wife_pointer else None
+
+        # Données du mariage (parcourir les sous-éléments de FAM)
+        marr_date = ''
+        marr_plac = ''
+        for child_el in element.get_child_elements():
+            if child_el.get_tag() == 'MARR':
+                for marr_child in child_el.get_child_elements():
+                    if marr_child.get_tag() == 'DATE':
+                        marr_date = marr_child.get_value() or ''
+                    elif marr_child.get_tag() == 'PLAC':
+                        marr_plac = marr_child.get_value() or ''
+
+        marr_date_fr = convert_gedcom_date_to_french(marr_date)
+
+        # Création ou récupération de l'union
+        if husb_db_id or wife_db_id:
+            u = get_or_create_union(
+                c1_id=husb_db_id,
+                c2_id=wife_db_id,
+                type_union='mariage',
+                date_union=marr_date_fr,
+                lieu_union=marr_plac,
+                user_id=user_id
+            )
+            nb_unions += 1
+
+            for child_element in children:
+                child_pointer = child_element.get_pointer()
+                child_db_id = gedcom_map.get(child_pointer)
+                if child_db_id:
+                    child = db.session.get(Personne, child_db_id)
+                    if child:
+                        child.union_parentale_id = u.id
+                        nb_filiations += 1
+
+    db.session.commit()
+
+    return nb_personnes, nb_filiations, nb_unions
+
+
+# --- ROUTES AUTHENTIFICATION ---
+
+@app.route('/inscription', methods=['GET', 'POST'])
+def inscription():
+    if current_user.is_authenticated:
+        return redirect(url_for('home'))
+
+    form = InscriptionForm()
+    if form.validate_on_submit():
+        email = form.email.data.strip().lower()
+        user_exist = User.query.filter_by(email=email).first()
+        if user_exist:
+            flash("Un compte existe déjà avec cette adresse e-mail.", "danger")
+            return render_template('inscription.html', form=form)
+
+        user = User(
+            email=email,
+            nom_affichage=form.nom_affichage.data.strip()
+        )
+        user.set_password(form.mot_de_passe.data)
+        db.session.add(user)
+        db.session.commit()
+
+        login_user(user)
+        flash(f"✨ Bienvenue {user.nom_affichage} ! Votre espace généalogique est prêt.", "success")
+        return redirect(url_for('arbre_vue'))
+
+    return render_template('inscription.html', form=form)
+
+
+@app.route('/connexion', methods=['GET', 'POST'])
+def connexion():
+    if current_user.is_authenticated:
+        return redirect(url_for('home'))
+
+    form = ConnexionForm()
+    if form.validate_on_submit():
+        email = form.email.data.strip().lower()
+        user = User.query.filter_by(email=email).first()
+
+        if user and user.check_password(form.mot_de_passe.data):
+            login_user(user, remember=form.se_souvenir.data)
+            flash(f"Ravi de vous revoir, {user.nom_affichage} !", "success")
+            next_page = request.args.get('next')
+            if next_page and next_page.startswith('/'):
+                return redirect(next_page)
+            return redirect(url_for('home'))
+        else:
+            flash("Adresse e-mail ou mot de passe incorrect.", "danger")
+
+    return render_template('connexion.html', form=form)
+
+
+@app.route('/deconnexion')
+@login_required
+def deconnexion():
+    logout_user()
+    flash("Vous avez été déconnecté avec succès.", "success")
+    return redirect(url_for('connexion'))
+
+
+def admin_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not current_user.is_authenticated or not getattr(current_user, 'is_admin', False):
+            flash("Accès refusé : cet espace est réservé aux administrateurs.", "danger")
+            return redirect(url_for('home'))
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+# --- ESPACE ADMINISTRATION (RÉSERVÉ AUX ADMINS) ---
+
+@app.route('/admin')
+@login_required
+@admin_required
+def admin_dashboard():
+    users = User.query.order_by(User.id).all()
+    stats = {
+        'total_users': User.query.count(),
+        'total_personnes': Personne.query.count(),
+        'total_unions': Union.query.count(),
+        'total_sources': Source.query.count(),
+        'total_documents': Document.query.count()
+    }
+    return render_template('admin.html', users=users, stats=stats)
+
+
+@app.route('/admin/user/<int:user_id>/arbre')
+@login_required
+@admin_required
+def admin_user_tree(user_id):
+    target_user = User.query.get_or_404(user_id)
+    personne_id = request.args.get('id', type=int)
+
+    if personne_id:
+        personne = Personne.query.filter_by(id=personne_id, user_id=target_user.id).first()
+    else:
+        personne = Personne.query.filter_by(user_id=target_user.id).first()
+
+    if not personne:
+        flash(f"L'utilisateur {target_user.nom_affichage} ({target_user.email}) n'a encore aucune personne dans son arbre.", "info")
+        return redirect(url_for('admin_dashboard'))
+
+    gen_haut = request.args.get('gen_haut', 2, type=int)
+    gen_bas = request.args.get('gen_bas', 2, type=int)
+    gen_haut = max(1, min(4, gen_haut))
+    gen_bas = max(1, min(4, gen_bas))
+
+    tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
+    toutes_personnes = Personne.query.filter_by(user_id=target_user.id).order_by(Personne.nom, Personne.prenom).all()
+
+    return render_template(
+        'arbre.html',
+        personne=personne,
+        toutes_personnes=toutes_personnes,
+        gen_haut=gen_haut,
+        gen_bas=gen_bas,
+        tree_persons=tree_persons,
+        admin_view_user=target_user
+    )
+
+
+@app.route('/admin/user/<int:user_id>/personnes')
+@login_required
+@admin_required
+def admin_user_personnes(user_id):
+    target_user = User.query.get_or_404(user_id)
+    personnes = Personne.query.filter_by(user_id=target_user.id).order_by(Personne.nom, Personne.prenom).all()
+    return render_template('personnes.html', personnes=personnes, admin_view_user=target_user)
+
+
+@app.route('/admin/user/<int:user_id>/personne/<int:personne_id>')
+@login_required
+@admin_required
+def admin_user_personne_detail(user_id, personne_id):
+    target_user = User.query.get_or_404(user_id)
+    personne = Personne.query.filter_by(id=personne_id, user_id=target_user.id).first_or_404()
+    return render_template('personne.html', personne=personne, admin_view_user=target_user)
+
+
+@app.route('/admin/user/<int:user_id>/supprimer', methods=['POST'])
+@login_required
+@admin_required
+def admin_supprimer_user(user_id):
+    target_user = User.query.get_or_404(user_id)
+
+    if target_user.id == current_user.id:
+        flash("Action impossible : vous ne pouvez pas supprimer votre propre compte administrateur.", "danger")
+        return redirect(url_for('admin_dashboard'))
+
+    email_del = target_user.email
+    nom_del = target_user.nom_affichage
+
+    CorrespondanceStatut.query.filter_by(user_id=target_user.id).delete()
+    ValeurRejetee.query.filter_by(user_id=target_user.id).delete()
+    Document.query.filter_by(user_id=target_user.id).delete()
+    Source.query.filter_by(user_id=target_user.id).delete()
+    Personne.query.filter_by(user_id=target_user.id).delete()
+    Union.query.filter_by(user_id=target_user.id).delete()
+
+    db.session.delete(target_user)
+    db.session.commit()
+
+    flash(f"✅ L'utilisateur {nom_del} ({email_del}) et l'intégralité de ses données ont été supprimés de la base de données.", "success")
+    return redirect(url_for('admin_dashboard'))
+
+
+@app.route('/admin/user/<int:user_id>/vider-arbre', methods=['POST'])
+@login_required
+@admin_required
+def admin_vider_user_tree(user_id):
+    target_user = User.query.get_or_404(user_id)
+
+    user_sources = Source.query.filter_by(user_id=target_user.id).all()
+    for src in user_sources:
+        for doc in src.documents:
+            fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
+            if os.path.exists(fpath):
+                try:
+                    os.remove(fpath)
+                except Exception:
+                    pass
+
+    CorrespondanceStatut.query.filter_by(user_id=target_user.id).delete()
+    ValeurRejetee.query.filter_by(user_id=target_user.id).delete()
+    Document.query.filter_by(user_id=target_user.id).delete()
+    Source.query.filter_by(user_id=target_user.id).delete()
+    Union.query.filter_by(user_id=target_user.id).delete()
+    Personne.query.filter_by(user_id=target_user.id).delete()
+    db.session.commit()
+
+    flash(f"🧹 L'arbre de l'utilisateur {target_user.nom_affichage} ({target_user.email}) a été entièrement vidé par l'administrateur.", "success")
+    return redirect(url_for('admin_dashboard'))
+
+
+@app.route('/admin/user/<int:user_id>/toggle-admin', methods=['POST'])
+@login_required
+@admin_required
+def admin_toggle_admin_user(user_id):
+    target_user = User.query.get_or_404(user_id)
+
+    if target_user.id == current_user.id:
+        flash("Action impossible : vous ne pouvez pas modifier votre propre rôle admin.", "danger")
+        return redirect(url_for('admin_dashboard'))
+
+    target_user.is_admin = not target_user.is_admin
+    db.session.commit()
+
+    status_str = "Administrateur" if target_user.is_admin else "Utilisateur standard"
+    flash(f"Le rôle de {target_user.nom_affichage} ({target_user.email}) a été changé en : {status_str}.", "success")
+    return redirect(url_for('admin_dashboard'))
+
+
+@app.route('/admin/vider-toute-la-base', methods=['POST'])
+@login_required
+@admin_required
+def admin_vider_toute_la_base():
+    confirm_code = request.form.get('confirm_code', '').strip()
+    if confirm_code != 'VIDER':
+        flash("Code de confirmation incorrect. Veuillez saisir 'VIDER' pour confirmer la réinitialisation globale.", "danger")
+        return redirect(url_for('admin_dashboard'))
+
+    try:
+        all_docs = Document.query.all()
+        for doc in all_docs:
+            fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
+            if os.path.exists(fpath):
+                try:
+                    os.remove(fpath)
+                except Exception:
+                    pass
+
+        CorrespondanceStatut.query.delete()
+        ValeurRejetee.query.delete()
+        Document.query.delete()
+        Source.query.delete()
+        Union.query.delete()
+        Personne.query.delete()
+        db.session.commit()
+
+        flash("🚨 L'intégralité de la base de données (tous les arbres de tous les utilisateurs) a été réinitialisée avec succès par l'administrateur.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Erreur lors de la réinitialisation de la base : {e}", "danger")
+
+    return redirect(url_for('admin_dashboard'))
+
+
+@app.route('/profil', methods=['GET', 'POST'])
+@login_required
+def profil():
+    form = ProfilForm(obj=current_user)
+    if request.method == 'GET':
+        form.confidentialite_arbre.data = current_user.confidentialite_arbre_effective
+
+    if form.validate_on_submit():
+        current_user.nom_affichage = form.nom_affichage.data.strip()
+        current_user.partage_correspondances = form.partage_correspondances.data
+        
+        mode_vis = form.confidentialite_arbre.data
+        current_user.confidentialite_arbre = mode_vis
+        current_user.mode_confidentialite = mode_vis
+        
+        if mode_vis == 'prive':
+            current_user.arbre_tout_prive = True
+            current_user.masquer_contemporains = False
+        elif mode_vis == 'contemporains_masques':
+            current_user.arbre_tout_prive = False
+            current_user.masquer_contemporains = True
+        elif mode_vis == 'public':
+            current_user.arbre_tout_prive = False
+            current_user.masquer_contemporains = False
+
+        db.session.commit()
+        flash("Vos préférences de profil ont été enregistrées avec succès.", "success")
+        return redirect(url_for('profil'))
+
+    return render_template('profil.html', form=form)
+
+
+# --- MOTEUR DE DÉTECTION DES CORRESPONDANCES ENTRE ARBRES ---
+
+def normalize_text(text):
+    if not text:
+        return ""
+    text = text.lower().strip()
+    text = unicodedata.normalize('NFD', text)
+    text = "".join(c for c in text if unicodedata.category(c) != 'Mn')
+    return text
+
+def text_similarity(str1, str2):
+    n1 = normalize_text(str1)
+    n2 = normalize_text(str2)
+    if not n1 and not n2:
+        return 0.0
+    if not n1 or not n2:
+        return 0.0
+    if n1 == n2:
+        return 1.0
+    return SequenceMatcher(None, n1, n2).ratio()
+
+def extract_year(date_str):
+    if not date_str:
+        return None
+    m = re.search(r'\b(1\d{3}|20\d{2})\b', date_str)
+    return int(m.group(1)) if m else None
+
+def dates_match(d1, d2):
+    if not d1 and not d2:
+        return True, "non renseigné"
+    if not d1 or not d2:
+        return False, "partiel"
+    y1 = extract_year(d1)
+    y2 = extract_year(d2)
+    if y1 and y2:
+        if abs(y1 - y2) <= 2:
+            return True, "concorde"
+        else:
+            return False, "diffère"
+    return (text_similarity(d1, d2) >= 0.7), "similaire"
+
+def compare_persons(p1, p2):
+    sim_nom = max(text_similarity(p1.nom, p2.nom), text_similarity(p1.nom_jeune_fille, p2.nom_jeune_fille) if (p1.nom_jeune_fille and p2.nom_jeune_fille) else 0)
+    sim_prenom = text_similarity(p1.prenom, p2.prenom)
+
+    if sim_nom < 0.65 or sim_prenom < 0.6:
+        return None
+
+    nom_match = sim_nom >= 0.85
+    prenom_match = sim_prenom >= 0.80
+
+    date_naiss_match, _ = dates_match(p1.date_naissance, p2.date_naissance)
+    lieu_naiss_match = text_similarity(p1.lieu_naissance, p2.lieu_naissance) >= 0.7 if (p1.lieu_naissance and p2.lieu_naissance) else (not p1.lieu_naissance and not p2.lieu_naissance)
+
+    date_deces_match, _ = dates_match(p1.date_deces, p2.date_deces)
+    lieu_deces_match = text_similarity(p1.lieu_deces, p2.lieu_deces) >= 0.7 if (p1.lieu_deces and p2.lieu_deces) else (not p1.lieu_deces and not p2.lieu_deces)
+
+    pere1_name = f"{p1.pere.prenom} {p1.pere.nom}" if p1.pere else ""
+    pere2_name = f"{p2.pere.prenom} {p2.pere.nom}" if p2.pere else ""
+    pere_match = text_similarity(pere1_name, pere2_name) >= 0.75 if (pere1_name and pere2_name) else (not pere1_name and not pere2_name)
+
+    mere1_name = f"{p1.mere.prenom} {p1.mere.nom}" if p1.mere else ""
+    mere2_name = f"{p2.mere.prenom} {p2.mere.nom}" if p2.mere else ""
+    mere_match = text_similarity(mere1_name, mere2_name) >= 0.75 if (mere1_name and mere2_name) else (not mere1_name and not mere2_name)
+
+    # Vérification des valeurs rejetées enregistrées pour p1
+    rejetees = ValeurRejetee.query.filter_by(personne_id=p1.id).all()
+    conflits_rejet = []
+    penalite_rejet = 0
+
+    FIELD_LABELS = {
+        'prenom': 'Prénom',
+        'nom': 'Nom',
+        'nom_jeune_fille': 'Nom de jeune fille',
+        'surnom': 'Surnom',
+        'profession': 'Profession',
+        'date_naissance': 'Date de naissance',
+        'lieu_naissance': 'Lieu de naissance',
+        'date_deces': 'Date de décès',
+        'lieu_deces': 'Lieu de décès'
+    }
+
+    for r in rejetees:
+        val_other = getattr(p2, r.champ, None)
+        if val_other:
+            if text_similarity(val_other, r.valeur_rejetee) >= 0.75:
+                penalite_rejet += 30
+                lbl = FIELD_LABELS.get(r.champ, r.champ)
+                conflits_rejet.append(f"{lbl} : \"{r.valeur_rejetee}\"")
+
+    score = (
+        (sim_nom * 30) +
+        (sim_prenom * 25) +
+        (15 if date_naiss_match else 0) +
+        (10 if lieu_naiss_match else 0) +
+        (10 if date_deces_match else 0) +
+        (5 if pere_match else 0) +
+        (5 if mere_match else 0)
+    )
+
+    score = max(0, score - penalite_rejet)
+
+    if score < 50 and not conflits_rejet:
+        return None
+
+    if score >= 80:
+        confiance_label = "Fort"
+        confiance_code = "fort"
+        confiance_badge_class = "badge-fort"
+    elif score >= 65:
+        confiance_label = "Moyen"
+        confiance_code = "moyen"
+        confiance_badge_class = "badge-moyen"
+    else:
+        confiance_label = "Faible (Valeur rejetée)" if conflits_rejet else "Faible"
+        confiance_code = "faible"
+        confiance_badge_class = "badge-faible"
+
+    return {
+        'my_person': p1,
+        'other_person': p2,
+        'other_owner': p2.user.nom_affichage if p2.user else "Utilisateur anonyme",
+        'score': round(score),
+        'confiance_label': confiance_label,
+        'confiance_code': confiance_code,
+        'confiance_badge_class': confiance_badge_class,
+        'has_rejected_clash': len(conflits_rejet) > 0,
+        'rejected_clashes': conflits_rejet,
+        'valeurs_rejetees_p1': rejetees,
+        'matches': {
+            'nom': nom_match,
+            'prenom': prenom_match,
+            'date_naissance': date_naiss_match,
+            'lieu_naissance': lieu_naiss_match,
+            'date_deces': date_deces_match,
+            'lieu_deces': lieu_deces_match,
+            'pere': pere_match,
+            'mere': mere_match,
+        },
+        'details': {
+            'pere1': pere1_name or "Non renseigné",
+            'pere2': pere2_name or "Non renseigné",
+            'mere1': mere1_name or "Non renseigné",
+            'mere2': mere2_name or "Non renseigné",
+        }
+    }
+
+def find_tree_matches(user):
+    if not user.partage_correspondances:
+        return []
+
+    other_users = User.query.filter(User.id != user.id, User.partage_correspondances == True).all()
+    if not other_users:
+        return []
+
+    other_user_ids = [u.id for u in other_users]
+    my_persons = Personne.query.filter_by(user_id=user.id).all()
+    other_persons = Personne.query.filter(Personne.user_id.in_(other_user_ids)).all()
+
+    statuts_saved = {
+        (s.my_person_id, s.other_person_id): s.statut 
+        for s in CorrespondanceStatut.query.filter_by(user_id=user.id).all()
+    }
+
+    matches = []
+    for p1 in my_persons:
+        for p2 in other_persons:
+            match_res = compare_persons(p1, p2)
+            if match_res:
+                match_res['statut'] = statuts_saved.get((p1.id, p2.id), 'nouveau')
+                matches.append(match_res)
+
+    matches.sort(key=lambda x: x['score'], reverse=True)
+    return matches
+
+
+@app.route('/correspondances')
+@login_required
+def correspondances():
+    matches = find_tree_matches(current_user)
+    nouveaux_matches = [m for m in matches if m['statut'] == 'nouveau']
+    anciens_matches = [m for m in matches if m['statut'] != 'nouveau']
+    return render_template('correspondances.html', nouveaux_matches=nouveaux_matches, anciens_matches=anciens_matches, total_matches=len(matches))
+
+
+@app.route('/correspondance/<int:my_person_id>/<int:other_person_id>')
+@login_required
+def correspondance_detail(my_person_id, other_person_id):
+    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first_or_404()
+    other_person = Personne.query.get_or_404(other_person_id)
+
+    if not other_person.user or not other_person.user.partage_correspondances:
+        flash("Cet arbre ne participe pas au partage des correspondances.", "danger")
+        return redirect(url_for('correspondances'))
+
+    match_res = compare_persons(my_person, other_person)
+    if not match_res:
+        flash("Correspondance introuvable ou trop éloignée.", "warning")
+        return redirect(url_for('correspondances'))
+
+    statut_record = CorrespondanceStatut.query.filter_by(
+        user_id=current_user.id,
+        my_person_id=my_person.id,
+        other_person_id=other_person.id
+    ).first()
+
+    match_res['statut'] = statut_record.statut if statut_record else 'nouveau'
+    return render_template('correspondance_detail.html', m=match_res)
+
+
+@app.route('/correspondance/statut', methods=['POST'])
+@login_required
+def changer_statut_correspondance():
+    my_person_id = request.form.get('my_person_id', type=int)
+    other_person_id = request.form.get('other_person_id', type=int)
+    statut = request.form.get('statut', '').strip()
+
+    if not my_person_id or not other_person_id or statut not in ['nouveau', 'confirme', 'decline']:
+        flash("Mise à jour de statut invalide.", "danger")
+        return redirect(url_for('correspondances'))
+
+    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first_or_404()
+
+    record = CorrespondanceStatut.query.filter_by(
+        user_id=current_user.id,
+        my_person_id=my_person_id,
+        other_person_id=other_person_id
+    ).first()
+
+    if not record:
+        record = CorrespondanceStatut(
+            user_id=current_user.id,
+            my_person_id=my_person_id,
+            other_person_id=other_person_id,
+            statut=statut
+        )
+        db.session.add(record)
+    else:
+        record.statut = statut
+
+    db.session.commit()
+
+    statut_labels = {'nouveau': 'Nouveau', 'confirme': 'Confirmée', 'decline': 'Déclinée'}
+    flash(f"La correspondance a été marquée comme '{statut_labels.get(statut, statut)}'.", "success")
+
+    redirect_to_detail = request.form.get('redirect_to_detail')
+    if redirect_to_detail:
+        return redirect(url_for('correspondance_detail', my_person_id=my_person_id, other_person_id=other_person_id))
+
+    return redirect(url_for('correspondances'))
+
+
+@app.route('/correspondance/copier-champ', methods=['POST'])
+@login_required
+def copier_champ_correspondance():
+    my_person_id = request.form.get('my_person_id', type=int)
+    other_person_id = request.form.get('other_person_id', type=int)
+    field_name = request.form.get('field_name', '').strip()
+
+    ALLOWED_FIELDS = {
+        'prenom': 'Prénom(s)',
+        'nom': 'Nom de famille',
+        'nom_jeune_fille': 'Nom de jeune fille',
+        'surnom': 'Surnom',
+        'profession': 'Profession',
+        'date_naissance': 'Date de naissance',
+        'lieu_naissance': 'Lieu de naissance',
+        'date_deces': 'Date de décès',
+        'lieu_deces': 'Lieu de décès',
+        'notes': 'Notes'
+    }
+
+    if not my_person_id or not other_person_id or field_name not in ALLOWED_FIELDS:
+        flash("Demande de copie invalide.", "danger")
+        return redirect(url_for('correspondances'))
+
+    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first()
+    if not my_person:
+        flash("Personne non trouvée dans votre arbre.", "danger")
+        return redirect(url_for('correspondances'))
+
+    other_person = Personne.query.get(other_person_id)
+    if not other_person or not other_person.user or not other_person.user.partage_correspondances:
+        flash("Accès non autorisé aux données de l'autre arbre.", "danger")
+        return redirect(url_for('correspondances'))
+
+    new_value = getattr(other_person, field_name)
+    if new_value is None or new_value == '':
+        flash("Le champ cible est vide.", "warning")
+        return redirect(url_for('correspondances'))
+
+    setattr(my_person, field_name, new_value)
+    db.session.commit()
+
+    field_label = ALLOWED_FIELDS[field_name]
+    flash(f"✅ Le champ '{field_label}' (valeur : \"{new_value}\") a été copié vers {my_person.prenom} {my_person.nom} dans votre arbre.", "success")
+    return redirect(url_for('correspondance_detail', my_person_id=my_person.id, other_person_id=other_person.id))
+
+
+@app.route('/correspondance/copier-parent', methods=['POST'])
+@login_required
+def copier_parent_correspondance():
+    my_person_id = request.form.get('my_person_id', type=int)
+    target_parent_id = request.form.get('target_parent_id', type=int)
+    role = request.form.get('role', '').strip()
+
+    if not my_person_id or not target_parent_id or role not in ['pere', 'mere']:
+        flash("Demande d'ajout de parent invalide.", "danger")
+        return redirect(url_for('correspondances'))
+
+    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first()
+    if not my_person:
+        flash("Personne non trouvée dans votre arbre.", "danger")
+        return redirect(url_for('correspondances'))
+
+    target_parent = Personne.query.get(target_parent_id)
+    if not target_parent or not target_parent.user or not target_parent.user.partage_correspondances:
+        flash("Accès non autorisé aux données de l'autre arbre.", "danger")
+        return redirect(url_for('correspondances'))
+
+    new_parent = Personne(
+        user_id=current_user.id,
+        nom=target_parent.nom,
+        prenom=target_parent.prenom,
+        nom_jeune_fille=target_parent.nom_jeune_fille,
+        surnom=target_parent.surnom,
+        profession=target_parent.profession,
+        sexe=target_parent.sexe or ('M' if role == 'pere' else 'F'),
+        statut_vital=target_parent.statut_vital or 'inconnu',
+        confidentialite='publique',
+        date_naissance=target_parent.date_naissance,
+        lieu_naissance=target_parent.lieu_naissance,
+        date_deces=target_parent.date_deces,
+        lieu_deces=target_parent.lieu_deces,
+        notes=target_parent.notes
+    )
+    db.session.add(new_parent)
+    db.session.flush()
+
+    existing_union = my_person.union_parentale
+    if existing_union:
+        if role == 'pere':
+            if not existing_union.conjoint1_id:
+                existing_union.conjoint1_id = new_parent.id
+            elif not existing_union.conjoint2_id:
+                existing_union.conjoint2_id = new_parent.id
+            else:
+                existing_union.conjoint1_id = new_parent.id
+        elif role == 'mere':
+            if not existing_union.conjoint2_id:
+                existing_union.conjoint2_id = new_parent.id
+            elif not existing_union.conjoint1_id:
+                existing_union.conjoint1_id = new_parent.id
+            else:
+                existing_union.conjoint2_id = new_parent.id
+    else:
+        c1_id = new_parent.id if role == 'pere' else None
+        c2_id = new_parent.id if role == 'mere' else None
+
+        new_union = Union(
+            user_id=current_user.id,
+            conjoint1_id=c1_id or c2_id,
+            conjoint2_id=c2_id if c1_id else None,
+            type_union='mariage'
+        )
+        db.session.add(new_union)
+        db.session.flush()
+        my_person.union_parentale_id = new_union.id
+
+    db.session.commit()
+
+    role_str = "père" if role == 'pere' else "mère"
+    flash(f"✅ Le profil de {new_parent.prenom} {new_parent.nom} a été créé dans votre arbre et rattaché comme {role_str} de {my_person.prenom} {my_person.nom} !", "success")
+    return redirect(url_for('correspondances'))
+
+
+@app.route('/correspondance/rejeter-valeur', methods=['POST'])
+@login_required
+def rejeter_valeur_correspondance():
+    my_person_id = request.form.get('my_person_id', type=int)
+    other_person_id = request.form.get('other_person_id', type=int)
+    field_name = request.form.get('field_name', '').strip()
+    rejected_value = request.form.get('rejected_value', '').strip()
+
+    FIELD_LABELS = {
+        'prenom': 'Prénom',
+        'nom': 'Nom',
+        'nom_jeune_fille': 'Nom de jeune fille',
+        'surnom': 'Surnom',
+        'profession': 'Profession',
+        'date_naissance': 'Date de naissance',
+        'lieu_naissance': 'Lieu de naissance',
+        'date_deces': 'Date de décès',
+        'lieu_deces': 'Lieu de décès'
+    }
+
+    if not my_person_id or not field_name or not rejected_value or field_name not in FIELD_LABELS:
+        flash("Demande de rejet de valeur invalide.", "danger")
+        return redirect(url_for('correspondances'))
+
+    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first_or_404()
+
+    existing = ValeurRejetee.query.filter_by(
+        user_id=current_user.id,
+        personne_id=my_person_id,
+        champ=field_name,
+        valeur_rejetee=rejected_value
+    ).first()
+
+    if not existing:
+        new_rej = ValeurRejetee(
+            user_id=current_user.id,
+            personne_id=my_person_id,
+            champ=field_name,
+            valeur_rejetee=rejected_value
+        )
+        db.session.add(new_rej)
+        db.session.commit()
+        flash(f"🚫 La valeur \"{rejected_value}\" ({FIELD_LABELS[field_name]}) a été enregistrée comme REJETÉE pour {my_person.prenom} {my_person.nom}. Les futurs matches proposant cette valeur seront pénalisés.", "success")
+    else:
+        flash(f"La valeur \"{rejected_value}\" était déjà enregistrée comme rejetée.", "info")
+
+    if other_person_id:
+        return redirect(url_for('correspondance_detail', my_person_id=my_person_id, other_person_id=other_person_id))
+
+    return redirect(url_for('correspondances'))
+
+
+@app.route('/valeur-rejetee/supprimer/<int:id>', methods=['POST'])
+@login_required
+def supprimer_valeur_rejetee(id):
+    rejet = ValeurRejetee.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    p_id = rejet.personne_id
+    val = rejet.valeur_rejetee
+    db.session.delete(rejet)
+    db.session.commit()
+    flash(f"Le rejet de la valeur \"{val}\" a été annulé.", "success")
+    return redirect(request.referrer or url_for('fiche_personne', id=p_id))
+
+
+# --- MOTEUR DE DÉTECTION ET FUSION DES DOUBLONS INTERNES ---
+
+def find_internal_duplicates(user):
+    my_persons = Personne.query.filter_by(user_id=user.id).order_by(Personne.id).all()
+    if len(my_persons) < 2:
+        return []
+
+    duplicates = []
+    n = len(my_persons)
+    for i in range(n):
+        for j in range(i + 1, n):
+            p1 = my_persons[i]
+            p2 = my_persons[j]
+            match_res = compare_persons(p1, p2)
+            if match_res:
+                duplicates.append(match_res)
+
+    duplicates.sort(key=lambda x: x['score'], reverse=True)
+    return duplicates
+
+
+@app.route('/doublons')
+@login_required
+def liste_doublons():
+    duplicates = find_internal_duplicates(current_user)
+    return render_template('doublons.html', duplicates=duplicates)
+
+
+@app.route('/doublon/fusionner', methods=['GET', 'POST'])
+@login_required
+def fusionner_doublon():
+    p1_id = request.args.get('p1_id', type=int) or request.form.get('p1_id', type=int)
+    p2_id = request.args.get('p2_id', type=int) or request.form.get('p2_id', type=int)
+
+    if not p1_id or not p2_id or p1_id == p2_id:
+        flash("Sélection de doublons invalide.", "danger")
+        return redirect(url_for('liste_doublons'))
+
+    p1 = Personne.query.filter_by(id=p1_id, user_id=current_user.id).first_or_404()
+    p2 = Personne.query.filter_by(id=p2_id, user_id=current_user.id).first_or_404()
+
+    if request.method == 'POST':
+        keep_id = request.form.get('keep_id', type=int)
+        keep_p = p1 if keep_id == p1.id else p2
+        remove_p = p2 if keep_p == p1 else p1
+
+        fields = ['nom', 'prenom', 'nom_jeune_fille', 'surnom', 'profession', 'sexe',
+                  'statut_vital', 'confidentialite', 'date_naissance', 'lieu_naissance',
+                  'date_deces', 'lieu_deces', 'notes']
+
+        for f in fields:
+            val_choice = request.form.get(f"field_{f}")
+            if val_choice is not None:
+                setattr(keep_p, f, val_choice)
+
+        # 1. Transférer les unions de remove_p vers keep_p
+        unions_p2 = Union.query.filter((Union.conjoint1_id == remove_p.id) | (Union.conjoint2_id == remove_p.id)).all()
+        for u in unions_p2:
+            if u.conjoint1_id == remove_p.id:
+                u.conjoint1_id = keep_p.id
+            if u.conjoint2_id == remove_p.id:
+                u.conjoint2_id = keep_p.id
+
+        # 2. Transférer la filiation des enfants de remove_p vers l'union de keep_p si nécessaire
+        if remove_p.union_parentale_id and not keep_p.union_parentale_id:
+            keep_p.union_parentale_id = remove_p.union_parentale_id
+
+        # 3. Transférer les sources de remove_p vers keep_p
+        sources_p2 = Source.query.filter_by(personne_id=remove_p.id).all()
+        for s in sources_p2:
+            s.personne_id = keep_p.id
+
+        db.session.flush()
+
+        # 4. Nettoyer les éventuelles unions en doublon créées après transfert
+        cleanup_duplicate_unions()
+
+        # 5. Supprimer la personne doublon
+        db.session.delete(remove_p)
+        db.session.commit()
+
+        flash(f"✅ La personne {keep_p.prenom} {keep_p.nom} a été fusionnée avec succès ! Les liens, unions et sources ont été transférés.", "success")
+        return redirect(url_for('fiche_personne', id=keep_p.id))
+
+    return render_template('fusion_form.html', p1=p1, p2=p2)
+
+
+@app.route('/')
+@app.route('/accueil')
+def home():
+    return render_template('landing.html')
+
+
+@app.route('/recherche')
+def recherche_publique():
+    q_nom = request.args.get('nom', '').strip()
+    q_prenom = request.args.get('prenom', '').strip()
+
+    search_performed = bool(q_nom or q_prenom)
+    results = []
+
+    if search_performed:
+        query = Personne.query.join(User, Personne.user_id == User.id)\
+            .filter(User.partage_correspondances == True)\
+            .filter((User.arbre_tout_prive == False) | (User.arbre_tout_prive.is_(None)))\
+            .filter(Personne.confidentialite.in_(['publique', 'public']))
+
+        if q_nom:
+            query = query.filter(
+                (Personne.nom.ilike(f'%{q_nom}%')) | 
+                (Personne.nom_jeune_fille.ilike(f'%{q_nom}%'))
+            )
+        if q_prenom:
+            query = query.filter(Personne.prenom.ilike(f'%{q_prenom}%'))
+
+        candidates = query.order_by(Personne.nom, Personne.prenom).limit(100).all()
+        results = [p for p in candidates if not should_anonymize_person_for_public(p)][:50]
+
+    return render_template('recherche.html', 
+                           q_nom=q_nom, 
+                           q_prenom=q_prenom, 
+                           search_performed=search_performed, 
+                           results=results)
+
+
+@app.route('/arbre/public')
+@app.route('/arbre/public/<int:id>')
+def arbre_public_vue(id=None):
+    personne_id = id or request.args.get('id', type=int)
+
+    if not personne_id:
+        flash("Aucune personne spécifiée pour la consultation publique.", "warning")
+        return redirect(url_for('recherche_publique'))
+
+    personne = Personne.query.get(personne_id)
+
+    # Sécurité stricte : Vérifier que le propriétaire de l'arbre autorise le partage public et n'a pas rendu tout son arbre privé
+    if not personne or not personne.user or not personne.user.partage_correspondances or getattr(personne.user, 'arbre_tout_prive', False):
+        flash("Cet arbre est privé ou le propriétaire n'a pas activé le partage public.", "danger")
+        return redirect(url_for('recherche_publique'))
+
+    gen_haut = request.args.get('gen_haut', 2, type=int)
+    gen_bas = request.args.get('gen_bas', 2, type=int)
+    gen_haut = max(1, min(4, gen_haut))
+    gen_bas = max(1, min(4, gen_bas))
+
+    # Récupérer uniquement les personnes non anonymisées pour le sélecteur de racine
+    candidate_personnes = Personne.query.filter_by(
+        user_id=personne.user_id
+    ).order_by(Personne.nom, Personne.prenom).all()
+
+    toutes_personnes = [p for p in candidate_personnes if not should_anonymize_person_for_public(p)]
+
+    tree_persons = build_public_family_tree_data(personne, gen_haut, gen_bas)
+
+    return render_template(
+        'arbre_public.html',
+        personne=personne,
+        owner=personne.user,
+        toutes_personnes=toutes_personnes,
+        gen_haut=gen_haut,
+        gen_bas=gen_bas,
+        tree_persons=tree_persons
+    )
+
+
+@app.route('/api/arbre/public/data')
+def api_arbre_public_data():
+    personne_id = request.args.get('id', type=int)
+    gen_haut = request.args.get('gen_haut', default=2, type=int)
+    gen_bas = request.args.get('gen_bas', default=2, type=int)
+
+    if not personne_id:
+        return jsonify({'error': 'ID personne requis', 'tree_persons': []}), 400
+
+    personne = Personne.query.get(personne_id)
+
+    # Sécurité stricte : rejet si l'arbre n'est pas partagé publiquement ou rendu totalement privé
+    if not personne or not personne.user or not personne.user.partage_correspondances or getattr(personne.user, 'arbre_tout_prive', False):
+        return jsonify({'error': 'Cet arbre est privé ou n\'a pas été partagé publiquement.', 'tree_persons': []}), 403
+
+    gen_haut = max(1, min(4, gen_haut))
+    gen_bas = max(1, min(4, gen_bas))
+
+    tree_persons = build_public_family_tree_data(personne, gen_haut, gen_bas)
+    is_target_anon = should_anonymize_person_for_public(personne)
+
+    return jsonify({
+        'personne': {
+            'id': personne.id,
+            'prenom': 'privée' if is_target_anon else personne.prenom,
+            'nom': 'Personne' if is_target_anon else personne.nom,
+            'nom_jeune_fille': None if is_target_anon else personne.nom_jeune_fille,
+            'ne_accord': '' if is_target_anon else personne.ne_accord
+        },
+        'owner': {
+            'id': personne.user.id,
+            'nom_affichage': personne.user.nom_affichage
+        },
+        'gen_haut': gen_haut,
+        'gen_bas': gen_bas,
+        'tree_persons': tree_persons
+    })
+
+
+@app.route('/api/arbre/data')
+@login_required
+def api_arbre_data():
+    personne_id = request.args.get('id', type=int)
+    user_id = request.args.get('user_id', type=int)
+    gen_haut = request.args.get('gen_haut', default=2, type=int)
+    gen_bas = request.args.get('gen_bas', default=2, type=int)
+
+    target_user_id = current_user.id
+    if current_user.is_admin and user_id:
+        target_user_id = user_id
+
+    if personne_id:
+        personne = Personne.query.filter_by(id=personne_id, user_id=target_user_id).first()
+    else:
+        personne = Personne.query.filter_by(user_id=target_user_id).first()
+
+    if not personne:
+        return jsonify({'error': 'Personne introuvable', 'tree_persons': []}), 404
+
+    tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
+
+    return jsonify({
+        'personne': {
+            'id': personne.id,
+            'prenom': personne.prenom,
+            'nom': personne.nom,
+            'nom_jeune_fille': personne.nom_jeune_fille,
+            'ne_accord': personne.ne_accord
+        },
+        'gen_haut': gen_haut,
+        'gen_bas': gen_bas,
+        'tree_persons': tree_persons
+    })
+
+
+@app.route('/arbre')
+@app.route('/personne/<int:id>/arbre')
+@login_required
+def arbre_vue(id=None):
+    personne_id = id or request.args.get('id', type=int)
+
+    if personne_id:
+        personne = Personne.query.filter_by(id=personne_id, user_id=current_user.id).first()
+    else:
+        personne = Personne.query.filter_by(user_id=current_user.id).first()
+
+    if not personne:
+        toutes_personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
+        return render_template('index.html', toutes_personnes=toutes_personnes)
+
+    gen_haut = request.args.get('gen_haut', 2, type=int)
+    gen_bas = request.args.get('gen_bas', 2, type=int)
+    gen_haut = max(1, min(4, gen_haut))
+    gen_bas = max(1, min(4, gen_bas))
+
+    tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
+    toutes_personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
+
+    return render_template(
+        'arbre.html',
+        personne=personne,
+        toutes_personnes=toutes_personnes,
+        gen_haut=gen_haut,
+        gen_bas=gen_bas,
+        tree_persons=tree_persons
+    )
+
+@app.route('/personnes')
+@login_required
+def liste_personnes():
+    personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
+    return render_template('personnes.html', personnes=personnes)
+
+@app.route('/personne/<int:id>')
+@login_required
+def fiche_personne(id):
+    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    return render_template('personne.html', personne=personne)
+
+@app.route('/personne/<int:id>/parents', methods=['GET', 'POST'])
+@login_required
+def definir_parents(id):
+    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+
+    if request.method == 'POST':
+        action = request.form.get('action')
+
+        if action == 'retirer':
+            personne.union_parentale_id = None
+            db.session.commit()
+            flash(f"La filiation parentale de {personne.prenom} {personne.nom} a été retirée.", "success")
+            return redirect(url_for('fiche_personne', id=id))
+
+        elif action == 'rattacher_union':
+            union_id = request.form.get('union_id', type=int)
+            if union_id:
+                u = Union.query.filter_by(id=union_id, user_id=current_user.id).first()
+                if u:
+                    personne.union_parentale_id = u.id
+                    db.session.commit()
+                    flash(f"{personne.prenom} {personne.nom} est maintenant rattaché(e) à l'union {u.label_couple}.", "success")
+                    return redirect(url_for('fiche_personne', id=id))
+            flash("Veuillez sélectionner une union valide.", "danger")
+
+        elif action == 'creer_union':
+            pere_id = request.form.get('pere_id', type=int)
+            mere_id = request.form.get('mere_id', type=int)
+            type_u = request.form.get('type_union', 'mariage')
+
+            if not pere_id and not mere_id:
+                flash("Veuillez sélectionner au moins un parent (père et/ou mère).", "danger")
+            else:
+                existing_union = get_or_create_union(pere_id, mere_id, type_u, user_id=current_user.id)
+                personne.union_parentale_id = existing_union.id
+                db.session.commit()
+                flash(f"Union parentale enregistrée. {personne.prenom} {personne.nom} y a été rattaché(e).", "success")
+                return redirect(url_for('fiche_personne', id=id))
+
+        elif action == 'creer_nouveaux_parents':
+            nouveau_pere_prenom = request.form.get('nouveau_pere_prenom', '').strip()
+            nouveau_pere_nom = request.form.get('nouveau_pere_nom', '').strip()
+
+            nouveau_mere_prenom = request.form.get('nouveau_mere_prenom', '').strip()
+            nouveau_mere_nom = request.form.get('nouveau_mere_nom', '').strip()
+            nouveau_mere_jeune_fille = request.form.get('nouveau_mere_jeune_fille', '').strip()
+
+            type_u = request.form.get('type_union', 'mariage')
+
+            pere_obj = None
+            mere_obj = None
+
+            if nouveau_pere_prenom and nouveau_pere_nom:
+                pere_obj = Personne(
+                    user_id=current_user.id,
+                    prenom=nouveau_pere_prenom,
+                    nom=nouveau_pere_nom,
+                    sexe='M'
+                )
+                db.session.add(pere_obj)
+
+            if nouveau_mere_prenom and nouveau_mere_nom:
+                mere_obj = Personne(
+                    user_id=current_user.id,
+                    prenom=nouveau_mere_prenom,
+                    nom=nouveau_mere_nom,
+                    nom_jeune_fille=nouveau_mere_jeune_fille if nouveau_mere_jeune_fille else None,
+                    sexe='F'
+                )
+                db.session.add(mere_obj)
+
+            if not pere_obj and not mere_obj:
+                flash("Veuillez remplir au moins le nom et le prénom d'un nouveau parent.", "danger")
+            else:
+                db.session.flush()
+
+                new_union = get_or_create_union(
+                    c1_id=pere_obj.id if pere_obj else mere_obj.id,
+                    c2_id=mere_obj.id if pere_obj else None,
+                    type_union=type_u,
+                    user_id=current_user.id
+                )
+                personne.union_parentale_id = new_union.id
+                db.session.commit()
+
+                noms_crees = []
+                if pere_obj: noms_crees.append(f"{pere_obj.prenom} {pere_obj.nom}")
+                if mere_obj: noms_crees.append(f"{mere_obj.prenom} {mere_obj.nom}")
+
+                flash(f"Profil(s) créé(s) ({' et '.join(noms_crees)}) et rattaché(s) comme parents de {personne.prenom} {personne.nom}.", "success")
+                return redirect(url_for('fiche_personne', id=id))
+
+    toutes_unions = Union.query.filter_by(user_id=current_user.id).all()
+    toutes_personnes = Personne.query.filter(Personne.user_id == current_user.id, Personne.id != id).order_by(Personne.nom, Personne.prenom).all()
+
+    return render_template(
+        'parents_form.html',
+        personne=personne,
+        toutes_unions=toutes_unions,
+        toutes_personnes=toutes_personnes
+    )
+
+# Route : Import GEDCOM
+@app.route('/import', methods=['GET', 'POST'])
+@login_required
+def importer_gedcom():
+    form = GedcomImportForm()
+    if form.validate_on_submit():
+        f = form.fichier.data
+        filename = secure_filename(f.filename)
+        if not filename:
+            flash("Nom de fichier invalide.", "danger")
+            return render_template('import.html', form=form)
+
+        temp_path = os.path.join(app.config['UPLOAD_FOLDER'], f"temp_{uuid.uuid4().hex[:6]}_{filename}")
+
+        try:
+            f.save(temp_path)
+        except Exception as e:
+            flash(f"Impossible de sauvegarder le fichier temporaire : {e}", "danger")
+            return render_template('import.html', form=form)
+
+        try:
+            nb_p, nb_f, nb_u = parse_and_import_gedcom(temp_path, user_id=current_user.id)
+        except Exception as e:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+            flash(f"Erreur lors de l'analyse du fichier GEDCOM : {e}", "danger")
+            return render_template('import.html', form=form)
+
+        if os.path.exists(temp_path):
+            os.remove(temp_path)
+
+        return render_template('import_result.html', nb_personnes=nb_p, nb_filiations=nb_f, nb_unions=nb_u)
+
+    return render_template('import.html', form=form)
+
+
+def generate_gedcom_content(user_id=None):
+    """Génère une chaîne au format GEDCOM 5.5.1 contenant l'ensemble des données d'un utilisateur."""
+    if user_id is None:
+        user_id = current_user.id if current_user.is_authenticated else 1
+
+    lines = []
+    lines.append("0 HEAD")
+    lines.append("1 SOUR Famiya")
+    lines.append("2 VERS 1.0")
+    lines.append("1 GEDC")
+    lines.append("2 VERS 5.5.1")
+    lines.append("2 FORM LINEAGE-LINKED")
+    lines.append("1 CHAR UTF-8")
+
+    personnes = Personne.query.filter_by(user_id=user_id).order_by(Personne.id).all()
+    unions = Union.query.filter_by(user_id=user_id).order_by(Union.id).all()
+
+    fam_dict = {}
+    fam_counter = 1
+
+    # 1. Regrouper les unions explicites
+    for u in unions:
+        c1 = db.session.get(Personne, u.conjoint1_id) if u.conjoint1_id else None
+        c2 = db.session.get(Personne, u.conjoint2_id) if u.conjoint2_id else None
+
+        husb_id = None
+        wife_id = None
+
+        if c1 and c1.sexe == 'F':
+            wife_id = c1.id
+            husb_id = c2.id if c2 else None
+        elif c2 and c2.sexe == 'F':
+            wife_id = c2.id
+            husb_id = c1.id if c1 else None
+        else:
+            husb_id = c1.id if c1 else None
+            wife_id = c2.id if c2 else None
+
+        key = (husb_id, wife_id)
+        if key not in fam_dict:
+            fam_dict[key] = {
+                'id': f'F{fam_counter}',
+                'husb_id': husb_id,
+                'wife_id': wife_id,
+                'marr_date': u.date_union,
+                'marr_plac': u.lieu_union,
+                'children': []
+            }
+            fam_counter += 1
+
+    # 2. Associer les enfants d'après pere_id / mere_id
+    for p in personnes:
+        if p.pere_id or p.mere_id:
+            key = (p.pere_id, p.mere_id)
+            if key not in fam_dict:
+                inv_key = (p.mere_id, p.pere_id)
+                if inv_key in fam_dict:
+                    key = inv_key
+                else:
+                    fam_dict[key] = {
+                        'id': f'F{fam_counter}',
+                        'husb_id': p.pere_id,
+                        'wife_id': p.mere_id,
+                        'marr_date': None,
+                        'marr_plac': None,
+                        'children': []
+                    }
+                    fam_counter += 1
+            if p.id not in fam_dict[key]['children']:
+                fam_dict[key]['children'].append(p.id)
+
+    # Maps pour associer les identifiants de familles aux individus
+    famc_map = {}
+    fams_map = {}
+
+    for key, fam in fam_dict.items():
+        fid = fam['id']
+        if fam['husb_id']:
+            fams_map.setdefault(fam['husb_id'], []).append(fid)
+        if fam['wife_id']:
+            fams_map.setdefault(fam['wife_id'], []).append(fid)
+        for child_id in fam['children']:
+            famc_map.setdefault(child_id, []).append(fid)
+
+    # 3. Écrire les individus (INDI)
+    for p in personnes:
+        lines.append(f"0 @I{p.id}@ INDI")
+        nom_clean = (p.nom or 'Inconnu').strip()
+        prenom_clean = (p.prenom or 'Inconnu').strip()
+        lines.append(f"1 NAME {prenom_clean} /{nom_clean}/")
+
+        if p.sexe:
+            sexe_code = p.sexe.strip().upper()[:1]
+            if sexe_code in ['M', 'F']:
+                lines.append(f"1 SEX {sexe_code}")
+
+        if p.date_naissance or p.lieu_naissance:
+            lines.append("1 BIRT")
+            if p.date_naissance:
+                date_ged = convert_french_date_to_gedcom(p.date_naissance)
+                lines.append(f"2 DATE {date_ged}")
+            if p.lieu_naissance:
+                lines.append(f"2 PLAC {p.lieu_naissance}")
+
+        if p.date_deces or p.lieu_deces or p.statut_vital == 'décédé':
+            lines.append("1 DEAT")
+            if p.date_deces:
+                date_ged = convert_french_date_to_gedcom(p.date_deces)
+                lines.append(f"2 DATE {date_ged}")
+            if p.lieu_deces:
+                lines.append(f"2 PLAC {p.lieu_deces}")
+
+        for fid in famc_map.get(p.id, []):
+            lines.append(f"1 FAMC @{fid}@")
+
+        for fid in fams_map.get(p.id, []):
+            lines.append(f"1 FAMS @{fid}@")
+
+    # 4. Écrire les familles (FAM)
+    for key, fam in fam_dict.items():
+        lines.append(f"0 @{fam['id']}@ FAM")
+        if fam['husb_id']:
+            lines.append(f"1 HUSB @I{fam['husb_id']}@")
+        if fam['wife_id']:
+            lines.append(f"1 WIFE @I{fam['wife_id']}@")
+        for child_id in fam['children']:
+            lines.append(f"1 CHIL @I{child_id}@")
+        if fam['marr_date'] or fam['marr_plac']:
+            lines.append("1 MARR")
+            if fam['marr_date']:
+                date_ged = convert_french_date_to_gedcom(fam['marr_date'])
+                lines.append(f"2 DATE {date_ged}")
+            if fam['marr_plac']:
+                lines.append(f"2 PLAC {fam['marr_plac']}")
+
+    lines.append("0 TRLR")
+    return "\n".join(lines)
+
+
+# Route : Export GEDCOM
+@app.route('/export')
+@login_required
+def exporter_gedcom():
+    gedcom_data = generate_gedcom_content(user_id=current_user.id)
+    return Response(
+        gedcom_data,
+        mimetype='application/x-gedcom',
+        headers={'Content-Disposition': 'attachment; filename=famiya_export.ged'}
+    )
+
+# Route : Vider un arbre (Accès réservé aux administrateurs)
+@app.route('/vider-mon-arbre', methods=['POST'])
+@app.route('/reinitialiser-base', methods=['POST'])
+@login_required
+@admin_required
+def vider_mon_arbre():
+    try:
+        user_sources = Source.query.filter_by(user_id=current_user.id).all()
+        for src in user_sources:
+            for doc in src.documents:
+                fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
+                if os.path.exists(fpath):
+                    try:
+                        os.remove(fpath)
+                    except Exception:
+                        pass
+
+        CorrespondanceStatut.query.filter_by(user_id=current_user.id).delete()
+        ValeurRejetee.query.filter_by(user_id=current_user.id).delete()
+        Document.query.filter_by(user_id=current_user.id).delete()
+        Source.query.filter_by(user_id=current_user.id).delete()
+        Union.query.filter_by(user_id=current_user.id).delete()
+        Personne.query.filter_by(user_id=current_user.id).delete()
+        db.session.commit()
+
+        flash("🗑️ Votre arbre généalogique personnel a été réinitialisé avec succès.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Erreur lors de la réinitialisation de votre arbre : {e}", "danger")
+
+    return redirect(url_for('home'))
+
+# Route : Ajouter une personne
+@app.route('/personne/ajouter', methods=['GET', 'POST'])
+@login_required
+def ajouter_personne():
+    form = PersonneForm()
+
+    if form.validate_on_submit():
+        photo_filename = None
+        if form.photo.data and hasattr(form.photo.data, 'filename') and form.photo.data.filename:
+            f = form.photo.data
+            ext = f.filename.rsplit('.', 1)[1].lower() if '.' in f.filename else ''
+            if ext in ['jpg', 'jpeg', 'png', 'webp']:
+                s_name = secure_filename(f.filename)
+                photo_filename = f"photo_{uuid.uuid4().hex[:8]}_{s_name}"
+                f.save(os.path.join(app.config['UPLOAD_FOLDER'], photo_filename))
+
+        personne = Personne(
+            user_id=current_user.id,
+            nom=form.nom.data,
+            prenom=form.prenom.data,
+            nom_jeune_fille=form.nom_jeune_fille.data,
+            surnom=form.surnom.data,
+            profession=form.profession.data,
+            sexe=form.sexe.data,
+            statut_vital=form.statut_vital.data,
+            confidentialite=form.confidentialite.data,
+            date_naissance=form.date_naissance.data,
+            lieu_naissance=form.lieu_naissance.data,
+            date_deces=form.date_deces.data,
+            lieu_deces=form.lieu_deces.data,
+            notes=form.notes.data,
+            photo=photo_filename
+        )
+        db.session.add(personne)
+        db.session.commit()
+        return redirect(url_for('fiche_personne', id=personne.id))
+
+    return render_template('personne_form.html', form=form, title="Ajouter une personne")
+
+# Route : Modifier une personne
+@app.route('/personne/<int:id>/modifier', methods=['GET', 'POST'])
+@login_required
+def modifier_personne(id):
+    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    form = PersonneForm(obj=personne)
+
+    if form.validate_on_submit():
+        if form.photo.data and hasattr(form.photo.data, 'filename') and form.photo.data.filename:
+            f = form.photo.data
+            ext = f.filename.rsplit('.', 1)[1].lower() if '.' in f.filename else ''
+            if ext in ['jpg', 'jpeg', 'png', 'webp']:
+                if personne.photo:
+                    old_path = os.path.join(app.config['UPLOAD_FOLDER'], personne.photo)
+                    if os.path.exists(old_path):
+                        try: os.remove(old_path)
+                        except Exception: pass
+
+                s_name = secure_filename(f.filename)
+                photo_filename = f"photo_{uuid.uuid4().hex[:8]}_{s_name}"
+                f.save(os.path.join(app.config['UPLOAD_FOLDER'], photo_filename))
+                personne.photo = photo_filename
+
+        personne.nom = form.nom.data
+        personne.prenom = form.prenom.data
+        personne.nom_jeune_fille = form.nom_jeune_fille.data
+        personne.surnom = form.surnom.data
+        personne.profession = form.profession.data
+        personne.sexe = form.sexe.data
+        personne.statut_vital = form.statut_vital.data
+        personne.confidentialite = form.confidentialite.data
+        personne.date_naissance = form.date_naissance.data
+        personne.lieu_naissance = form.lieu_naissance.data
+        personne.date_deces = form.date_deces.data
+        personne.lieu_deces = form.lieu_deces.data
+        personne.notes = form.notes.data
+        db.session.commit()
+        return redirect(url_for('fiche_personne', id=personne.id))
+
+    return render_template('personne_form.html', form=form, title=f"Modifier {personne.prenom} {personne.nom}")
+
+# Route : Supprimer une personne
+@app.route('/personne/<int:id>/supprimer', methods=['POST'])
+@login_required
+def supprimer_personne(id):
+    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    db.session.delete(personne)
+    db.session.commit()
+    return redirect(url_for('liste_personnes'))
+
+# Route : Ajouter une union
+@app.route('/personne/<int:id>/union/ajouter', methods=['GET', 'POST'])
+@login_required
+def ajouter_union(id):
+    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    form = UnionForm()
+    form.conjoint_id.choices = get_person_choices(exclude_id=id, user_id=current_user.id)
+
+    if form.validate_on_submit():
+        conjoint2_id = form.conjoint_id.data if form.conjoint_id.data and form.conjoint_id.data > 0 else None
+        
+        union = get_or_create_union(
+            c1_id=personne.id,
+            c2_id=conjoint2_id,
+            type_union=form.type_union.data,
+            date_union=form.date_union.data,
+            lieu_union=form.lieu_union.data,
+            user_id=current_user.id
+        )
+        if form.notes.data:
+            union.notes = form.notes.data
+        db.session.commit()
+        return redirect(url_for('fiche_personne', id=personne.id))
+
+    return render_template('union_form.html', form=form, personne=personne)
+
+# Route : Supprimer une union
+@app.route('/union/<int:union_id>/supprimer', methods=['POST'])
+@login_required
+def supprimer_union(union_id):
+    union = Union.query.filter_by(id=union_id, user_id=current_user.id).first_or_404()
+    redirect_id = request.args.get('redirect_personne_id')
+    db.session.delete(union)
+    db.session.commit()
+
+    if redirect_id:
+        return redirect(url_for('fiche_personne', id=redirect_id))
+    return redirect(url_for('liste_personnes'))
+
+# Route : Ajouter une source
+@app.route('/personne/<int:id>/source/ajouter', methods=['GET', 'POST'])
+@login_required
+def ajouter_source(id):
+    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    form = SourceForm()
+
+    if form.validate_on_submit():
+        source = Source(
+            user_id=current_user.id,
+            personne_id=personne.id,
+            titre=form.titre.data,
+            type_source=form.type_source.data,
+            reference=form.reference.data,
+            date_consultation=form.date_consultation.data,
+            notes=form.notes.data
+        )
+        db.session.add(source)
+        db.session.commit()
+        return redirect(url_for('fiche_personne', id=personne.id))
+
+    return render_template('source_form.html', form=form, personne=personne)
+
+# Route : Supprimer une source
+@app.route('/source/<int:source_id>/supprimer', methods=['POST'])
+@login_required
+def supprimer_source(source_id):
+    source = Source.query.filter_by(id=source_id, user_id=current_user.id).first_or_404()
+    personne_id = source.personne_id
+    db.session.delete(source)
+    db.session.commit()
+    return redirect(url_for('fiche_personne', id=personne_id))
+
+# Route : Joindre un document à une source
+@app.route('/source/<int:id>/document/ajouter', methods=['GET', 'POST'])
+@login_required
+def ajouter_document(id):
+    source = Source.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    form = DocumentForm()
+
+    if form.validate_on_submit():
+        f = form.fichier.data
+        nom_original = secure_filename(f.filename)
+        ext = os.path.splitext(nom_original)[1].lower()
+        unique_name = f"{uuid.uuid4().hex[:10]}{ext}"
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
+        
+        f.save(filepath)
+
+        doc = Document(
+            user_id=current_user.id,
+            source_id=source.id,
+            nom_fichier=unique_name,
+            nom_original=nom_original,
+            mimetype=f.mimetype,
+            date_upload=datetime.now().strftime("%d/%m/%Y à %H:%M")
+        )
+        db.session.add(doc)
+        db.session.commit()
+        return redirect(url_for('fiche_personne', id=source.personne_id))
+
+    return render_template('document_form.html', form=form, source=source)
+
+# Route : Supprimer un document
+@app.route('/document/<int:doc_id>/supprimer', methods=['POST'])
+@login_required
+def supprimer_document(doc_id):
+    doc = Document.query.filter_by(id=doc_id, user_id=current_user.id).first_or_404()
+    personne_id = doc.source.personne_id
+
+    filepath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
+    if os.path.exists(filepath):
+        try:
+            os.remove(filepath)
+        except Exception:
+            pass
+
+    db.session.delete(doc)
+    db.session.commit()
+    return redirect(url_for('fiche_personne', id=personne_id))
+
+# CLI init-db
+@app.cli.command('init-db')
+def init_db():
+    db.drop_all()
+    db.create_all()
+
+    p1 = Personne(
+        nom="Martin",
+        prenom="Jean",
+        surnom="Le Grand Jean",
+        profession="Artisan menuisier",
+        sexe="M",
+        statut_vital="décédé",
+        confidentialite="publique",
+        date_naissance="15 mai 1880",
+        lieu_naissance="Paris",
+        date_deces="vers 1945",
+        lieu_deces="Lyon",
+        notes="Grand-père passionné par le travail du bois."
+    )
+    p2 = Personne(
+        nom="Martin",
+        prenom="Marie Louise",
+        nom_jeune_fille="Bernard",
+        surnom="Louison",
+        profession="Couturière",
+        sexe="F",
+        statut_vital="décédé",
+        confidentialite="publique",
+        date_naissance="vers 1885",
+        lieu_naissance="Bordeaux",
+        date_deces="12 décembre 1960",
+        lieu_deces="Paris",
+        notes="A vécu à Bordeaux puis Paris."
+    )
+    db.session.add_all([p1, p2])
+    db.session.commit()
+
+    u1 = Union(
+        conjoint1_id=p1.id,
+        conjoint2_id=p2.id,
+        type_union="mariage",
+        date_union="20 octobre 1908",
+        lieu_union="Bordeaux",
+        notes="Mariage célébré à la mairie de Bordeaux."
+    )
+    db.session.add(u1)
+    db.session.commit()
+
+    p3 = Personne(
+        nom="Martin",
+        prenom="Pierre",
+        surnom="Pierrot",
+        profession="Cultivateur",
+        sexe="M",
+        statut_vital="décédé",
+        confidentialite="publique",
+        date_naissance="10 mars 1910",
+        lieu_naissance="Nantes",
+        date_deces="1985",
+        lieu_deces="Nantes",
+        notes="Fils aîné de Jean et Marie Louise.",
+        union_parentale_id=u1.id
+    )
+
+    p4 = Personne(
+        nom="Dupont",
+        prenom="Anne",
+        nom_jeune_fille="Martin",
+        profession="Institutrice",
+        sexe="F",
+        statut_vital="vivant",
+        confidentialite="publique",
+        date_naissance="4 juin 1915",
+        lieu_naissance="Nantes",
+        notes="Fille de Jean et Marie Louise.",
+        union_parentale_id=u1.id
+    )
+    db.session.add_all([p3, p4])
+    db.session.commit()
+
+    s1 = Source(
+        personne_id=p1.id,
+        titre="Acte de naissance de Jean Martin",
+        type_source="acte",
+        reference="Archives de Paris - V4E 4512, acte n° 142",
+        date_consultation="15/01/2026",
+        notes="Acte original conservé aux archives départementales."
+    )
+    db.session.add(s1)
+    db.session.commit()
+
+    print("Base de données initialisée !")
+
+with app.app_context():
+    cleanup_duplicate_unions()
+
+if __name__ == '__main__':
+    # debug=True uniquement en local (ne jamais mettre True en production)
+    debug_mode = bool(os.environ.get('FLASK_DEBUG', 'true').lower() in ('1', 'true', 'yes'))
+    app.run(debug=debug_mode)

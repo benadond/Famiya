@@ -1,0 +1,15 @@
+# Environnement Python / uv
+.venv/
+__pycache__/
+*.pyc
+
+# Base de données (données personnelles — NE PAS publier)
+instance/
+*.db
+
+# Fichiers uploadés : photos, documents (données personnelles)
+static/uploads/
+
+# Divers
+.DS_Store
+*.log

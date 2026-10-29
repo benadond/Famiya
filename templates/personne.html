@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ personne.prenom }} {{ personne.nom }} - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-medium">
+        {% set page_subtitle = 'Fiche détaillée de ' ~ personne.prenom ~ ' ' ~ personne.nom %}
+        {% include 'header.html' %}
+
+        {% if admin_view_user %}
+            <div style="background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 12px; padding: 12px 18px; margin-bottom: 20px; color: #e9d5ff; font-size: 0.95rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div>
+                    <strong>👑 CONSULTATION ADMIN EN LECTURE SEULE :</strong> Fiche de <span style="color: #ffffff; font-weight: 700;">{{ personne.prenom }} {{ personne.nom }}</span> (Arbre de {{ admin_view_user.nom_affichage }}).
+                </div>
+                <div style="display: flex; gap: 8px;">
+                    <a href="{{ url_for('admin_user_tree', user_id=admin_view_user.id, id=personne.id) }}" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;">🌳 Voir l'arbre visuel</a>
+                    <a href="{{ url_for('admin_user_personnes', user_id=admin_view_user.id) }}" class="btn btn-secondary" style="font-size: 0.8rem; padding: 4px 10px;">📋 Liste des personnes</a>
+                </div>
+            </div>
+        {% else %}
+            <div style="margin-top: -10px; margin-bottom: 20px; display: flex; gap: 0.75rem; justify-content: flex-start; flex-wrap: wrap;">
+                <a href="/personne/{{ personne.id }}/arbre" class="btn btn-secondary" style="background-color: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);">🌳 Voir son arbre visuel</a>
+                <a href="/personne/{{ personne.id }}/modifier" class="btn btn-primary">✏️ Modifier la personne</a>
+                <form method="POST" action="/personne/{{ personne.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer {{ personne.prenom }} {{ personne.nom }} ?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-danger">🗑️ Supprimer</button>
+                </form>
+            </div>
+        {% endif %}
+
+        <!-- Fiche d'informations principales -->
+        <div class="card-details" style="display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap;">
+            <div style="flex-shrink: 0; text-align: center;">
+                <img src="{{ personne.photo_url }}" alt="Photo de {{ personne.prenom }} {{ personne.nom }}" style="width: 110px; height: 110px; border-radius: 50%; object-fit: cover; border: 3px solid {% if personne.sexe == 'F' %}#ec4899{% elif personne.sexe == 'M' %}#3b82f6{% else %}#94a3b8{% endif %}; box-shadow: 0 4px 14px rgba(0,0,0,0.3);">
+            </div>
+            <div style="flex-grow: 1;">
+                <h2 style="margin-top: 0;">Informations personnelles</h2>
+                <ul>
+                    <li><strong>Surnom :</strong> {{ personne.surnom or '-' }}</li>
+                    <li><strong>Profession :</strong> {{ personne.profession or '-' }}</li>
+                    <li><strong>Sexe :</strong> {{ personne.sexe or '-' }}</li>
+                    <li><strong>Statut vital :</strong> <span class="badge badge-{{ personne.statut_vital }}">{{ personne.statut_vital }}</span></li>
+                    <li><strong>Confidentialité :</strong> <span class="badge badge-{{ personne.confidentialite }}">{{ personne.confidentialite }}</span></li>
+                    <li><strong>Naissance :</strong> {{ personne.date_naissance or '-' }} {% if personne.lieu_naissance %}à {{ personne.lieu_naissance }}{% endif %}</li>
+                    <li><strong>Décès :</strong> {{ personne.date_deces or '-' }} {% if personne.lieu_deces %}à {{ personne.lieu_deces }}{% endif %}</li>
+                    <li><strong>Notes :</strong> {{ personne.notes or '-' }}</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Section Parents (Filiation par Union) -->
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h2 style="margin-bottom: 0; border: none; padding: 0;">Parents (Union parentale)</h2>
+                <a href="/personne/{{ personne.id }}/parents" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">
+                    👨‍👩‍👧 Définir / modifier les parents
+                </a>
+            </div>
+            <ul>
+                <li>
+                    <strong>Union parentale :</strong>
+                    {% if personne.union_parentale %}
+                        <span class="badge" style="background: #1e293b; color: #38bdf8; border: 1px solid #0284c7;">{{ personne.union_parentale.label_couple }}</span>
+                    {% else %}
+                        <span class="text-muted">Aucune union parentale rattachée</span>
+                    {% endif %}
+                </li>
+                <li>
+                    <strong>Père :</strong> 
+                    {% if personne.pere %}
+                        <a href="/personne/{{ personne.pere.id }}" class="btn-link">{{ personne.pere.prenom }} {{ personne.pere.nom }} {% if personne.pere.nom_jeune_fille %}({{ personne.pere.ne_accord }} {{ personne.pere.nom_jeune_fille }}){% endif %}</a>
+                    {% else %}
+                        <span class="text-muted">Non renseigné</span>
+                    {% endif %}
+                </li>
+                <li>
+                    <strong>Mère :</strong> 
+                    {% if personne.mere %}
+                        <a href="/personne/{{ personne.mere.id }}" class="btn-link">{{ personne.mere.prenom }} {{ personne.mere.nom }} {% if personne.mere.nom_jeune_fille %}({{ personne.mere.ne_accord }} {{ personne.mere.nom_jeune_fille }}){% endif %}</a>
+                    {% else %}
+                        <span class="text-muted">Non renseignée</span>
+                    {% endif %}
+                </li>
+            </ul>
+        </div>
+
+        <!-- Section Unions / Conjoints (compact) -->
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h2 style="margin-bottom: 0; border: none; padding: 0;">Unions / Conjoints</h2>
+                <a href="/personne/{{ personne.id }}/union/ajouter" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">+ Ajouter une union</a>
+            </div>
+            {% if personne.unions %}
+                <div class="inline-list">
+                    {% for u in personne.unions %}
+                        {% set conjoint = u.autre_conjoint(personne.id) %}
+                        <span class="inline-item">
+                            {% if conjoint %}
+                                <a href="/personne/{{ conjoint.id }}" class="btn-link">{{ conjoint.prenom }} {{ conjoint.nom }}</a>
+                            {% else %}
+                                <span class="text-muted">inconnu(e)</span>
+                            {% endif %}
+                            <span class="text-muted" style="font-size: 0.82rem;">
+                                ({{ u.type_union or 'union' }}{% if u.date_union %}, {{ u.date_union }}{% endif %}{% if u.lieu_union %}, {{ u.lieu_union }}{% endif %})
+                            </span>
+                            <form method="POST" action="/union/{{ u.id }}/supprimer?redirect_personne_id={{ personne.id }}" style="display: inline;" onsubmit="return confirm('Supprimer cette union ?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn-inline-delete" title="Supprimer cette union">✕</button>
+                            </form>
+                            {% if not loop.last %}<span class="inline-sep">,</span>{% endif %}
+                        </span>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-muted">Aucune union enregistrée.</p>
+            {% endif %}
+        </div>
+
+        <!-- Section Enfants (compact, repliable) -->
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <h2>Enfants{% if personne.enfants %} ({{ personne.enfants | length }}){% endif %}</h2>
+            {% if personne.enfants %}
+                {% set max_visible = 5 %}
+                <div class="inline-list">
+                    {% for enfant in personne.enfants %}
+                        <span class="inline-item{% if loop.index > max_visible %} enfant-cache{% endif %}">
+                            <a href="/personne/{{ enfant.id }}" class="btn-link">{{ enfant.prenom }} {{ enfant.nom }}</a>
+                            {% if enfant.date_naissance %}<span class="text-muted" style="font-size: 0.82rem;">({{ enfant.date_naissance }})</span>{% endif %}
+                            {# virgule sauf après le dernier visible ou le dernier total #}
+                            {% if loop.index < personne.enfants | length %}<span class="inline-sep{% if loop.index >= max_visible %} enfant-cache{% endif %}">,</span>{% endif %}
+                        </span>
+                    {% endfor %}
+                </div>
+                {% if personne.enfants | length > max_visible %}
+                    <button class="btn-toggle-enfants" onclick="toggleEnfants(this)">
+                        … et {{ personne.enfants | length - max_visible }} autre{{ 's' if (personne.enfants | length - max_visible) > 1 else '' }} ▾
+                    </button>
+                {% endif %}
+            {% else %}
+                <p class="text-muted">Aucun enfant enregistré.</p>
+            {% endif %}
+        </div>
+
+        <!-- Section Sources & Justificatifs avec Documents -->
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h2 style="margin-bottom: 0; border: none; padding: 0;">Sources & Justificatifs</h2>
+                <a href="/personne/{{ personne.id }}/source/ajouter" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">+ Ajouter une source</a>
+            </div>
+            {% if personne.sources %}
+                <ul>
+                    {% for s in personne.sources %}
+                        <li style="margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px dashed rgba(255, 255, 255, 0.15);">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                                <div>
+                                    <strong>📜 {{ s.titre }}</strong> 
+                                    <span class="badge badge-publique" style="font-size: 0.7rem; margin-left: 0.5rem;">{{ s.type_source }}</span>
+                                    {% if s.reference %}
+                                        <br>
+                                        <span class="text-muted" style="margin-left: 0.5rem;">🔗 Ref/Cote : {{ s.reference }}</span>
+                                    {% endif %}
+                                    {% if s.date_consultation %}
+                                        <br>
+                                        <span class="text-muted" style="margin-left: 0.5rem;">🗓️ Consulté le : {{ s.date_consultation }}</span>
+                                    {% endif %}
+                                    {% if s.notes %}
+                                        <br>
+                                        <span class="text-muted" style="margin-left: 0.5rem;">📝 {{ s.notes }}</span>
+                                    {% endif %}
+                                </div>
+                                <form method="POST" action="/source/{{ s.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette source ?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <button type="submit" class="btn btn-danger" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;">Supprimer la source</button>
+                                </form>
+                            </div>
+
+                            <!-- Liste des documents rattachés à cette source -->
+                            <div style="margin-top: 0.75rem; padding-left: 1rem; border-left: 2px solid rgba(56, 189, 248, 0.3);">
+                                <div style="display: flex; justify-content: space-between; align-items: center;">
+                                    <span style="font-size: 0.85rem; font-weight: 600; color: #94a3b8;">📎 Documents joints ({{ s.documents | length }}) :</span>
+                                    <a href="/source/{{ s.id }}/document/ajouter" class="btn-link" style="font-size: 0.8rem;">+ Joindre un fichier</a>
+                                </div>
+
+                                {% if s.documents %}
+                                    <ul style="margin-top: 0.5rem;">
+                                        {% for doc in s.documents %}
+                                            <li style="margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.6); padding: 0.5rem 0.75rem; border-radius: 8px;">
+                                                <div>
+                                                    {% if doc.is_image %}
+                                                        <a href="{{ url_for('static', filename='uploads/' + doc.nom_fichier) }}" target="_blank" class="btn-link" style="font-weight: 600;">
+                                                            📷 {{ doc.nom_original }}
+                                                        </a>
+                                                        <a href="{{ url_for('static', filename='uploads/' + doc.nom_fichier) }}" target="_blank" style="display: block; margin-top: 0.3rem;">
+                                                            <img src="{{ url_for('static', filename='uploads/' + doc.nom_fichier) }}" alt="{{ doc.nom_original }}" style="max-height: 90px; max-width: 150px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2);">
+                                                        </a>
+                                                    {% else %}
+                                                        <a href="{{ url_for('static', filename='uploads/' + doc.nom_fichier) }}" target="_blank" class="btn-link" style="font-weight: 600;">
+                                                            📄 {{ doc.nom_original }} <span style="font-size: 0.75rem; color: #94a3b8;">(Ouvrir le PDF ↗)</span>
+                                                        </a>
+                                                    {% endif %}
+                                                    <span class="text-muted" style="font-size: 0.75rem; display: block; margin-top: 0.2rem;">Ajouté le {{ doc.date_upload }}</span>
+                                                </div>
+                                                <form method="POST" action="/document/{{ doc.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce document ?');">
+                                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                                    <button type="submit" class="btn btn-danger" style="font-size: 0.7rem; padding: 0.2rem 0.4rem;">Supprimer</button>
+                                                </form>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <p class="text-muted" style="font-size: 0.85rem; margin-top: 0.3rem;">Aucun fichier joint à cette source.</p>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted">Aucune source rattachée pour le moment.</p>
+            {% endif %}
+        </div>
+
+        <div style="margin-top: 2rem; display: flex; gap: 1rem;">
+            <a href="/personnes" class="btn-link">← Retour à la liste des personnes</a>
+        </div>
+    </div>
+
+    <script>
+    function toggleEnfants(btn) {
+        var caches = document.querySelectorAll('.enfant-cache');
+        var visible = caches.length > 0 && caches[0].style.display !== 'none' && caches[0].classList.contains('enfant-visible');
+        caches.forEach(function(el) {
+            if (visible) {
+                el.classList.remove('enfant-visible');
+            } else {
+                el.classList.add('enfant-visible');
+            }
+        });
+        if (visible) {
+            btn.innerHTML = btn.getAttribute('data-label-show');
+        } else {
+            if (!btn.getAttribute('data-label-show')) {
+                btn.setAttribute('data-label-show', btn.innerHTML);
+            }
+            btn.innerHTML = 'Replier ▴';
+        }
+    }
+    </script>
+</body>
+</html>
