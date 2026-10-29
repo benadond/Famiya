@@ -13,3 +13,7 @@ static/uploads/
 # Divers
 .DS_Store
 *.log
+
+graphify-out/
+.claude/settings.json
+CLAUDE.md

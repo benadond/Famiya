@@ -24,6 +24,7 @@
         {% else %}
             <div style="margin-top: -10px; margin-bottom: 20px; display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center;">
                 <a href="/personne/ajouter" class="btn btn-primary">+ Ajouter une personne</a>
+                <a href="{{ url_for('recherche_mon_arbre') }}" class="btn btn-secondary">🔍 Rechercher dans mon arbre</a>
                 <a href="/import" class="btn btn-secondary">📥 Importer un GEDCOM</a>
                 <a href="/export" class="btn btn-secondary">📤 Exporter en GEDCOM</a>
             </div>

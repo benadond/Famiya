@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ personne.prenom }} {{ personne.nom }} - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-medium">
+        {% set page_subtitle = 'Fiche publique de ' ~ personne.prenom ~ ' ' ~ personne.nom %}
+        {% include 'header.html' %}
+
+        {# Une personne liée n'est nommée et cliquable que si elle passe le même contrôle de confidentialité. #}
+        {% macro lien(p) %}{% if visible(p) %}<a href="{{ url_for('fiche_publique', id=p.id) }}" class="btn-link">{{ p.prenom }} {{ p.nom }}{% if p.nom_jeune_fille %} ({{ p.ne_accord }} {{ p.nom_jeune_fille }}){% endif %}</a>{% else %}<span class="text-muted">🔒 Personne privée</span>{% endif %}{% endmacro %}
+
+        <div style="margin-top: -10px; margin-bottom: 20px; display: flex; gap: 0.75rem; flex-wrap: wrap;">
+            <a href="{{ url_for('arbre_public_vue', id=personne.id) }}" class="btn btn-secondary" style="background-color: rgba(56, 189, 248, 0.2); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);">🌳 Voir son arbre</a>
+            <span class="badge badge-publique" style="align-self: center;">Lecture seule</span>
+        </div>
+
+        <div class="card-details" style="display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap;">
+            <div style="flex-shrink: 0; text-align: center;">
+                <img src="{{ personne.photo_url }}" alt="Photo de {{ personne.prenom }} {{ personne.nom }}" style="width: 110px; height: 110px; border-radius: 50%; object-fit: cover; border: 3px solid {% if personne.sexe == 'F' %}#ec4899{% elif personne.sexe == 'M' %}#3b82f6{% else %}#94a3b8{% endif %}; box-shadow: 0 4px 14px rgba(0,0,0,0.3);">
+            </div>
+            <div style="flex-grow: 1;">
+                <h2 style="margin-top: 0;">Informations personnelles</h2>
+                <ul>
+                    <li><strong>Nom :</strong> {{ personne.prenom }} {{ personne.nom }}{% if personne.nom_jeune_fille %} ({{ personne.ne_accord }} {{ personne.nom_jeune_fille }}){% endif %}</li>
+                    <li><strong>Surnom :</strong> {{ personne.surnom or '-' }}</li>
+                    <li><strong>Profession :</strong> {{ personne.profession or '-' }}</li>
+                    <li><strong>Sexe :</strong> {{ personne.sexe or '-' }}</li>
+                    <li><strong>Statut vital :</strong> <span class="badge badge-{{ personne.statut_vital }}">{{ personne.statut_vital }}</span></li>
+                    <li><strong>Naissance :</strong> {{ personne.date_naissance or '-' }} {% if personne.lieu_naissance %}à {{ personne.lieu_naissance }}{% endif %}</li>
+                    <li><strong>Décès :</strong> {{ personne.date_deces or '-' }} {% if personne.lieu_deces %}à {{ personne.lieu_deces }}{% endif %}</li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <h2>Parents</h2>
+            <ul>
+                <li><strong>Père :</strong> {% if personne.pere %}{{ lien(personne.pere) }}{% else %}<span class="text-muted">Non renseigné</span>{% endif %}</li>
+                <li><strong>Mère :</strong> {% if personne.mere %}{{ lien(personne.mere) }}{% else %}<span class="text-muted">Non renseignée</span>{% endif %}</li>
+            </ul>
+        </div>
+
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <h2>Unions / Conjoints</h2>
+            {% if personne.unions %}
+                <ul>
+                    {% for u in personne.unions %}
+                        {% set conjoint = u.autre_conjoint(personne.id) %}
+                        <li>
+                            {% if conjoint %}{{ lien(conjoint) }}{% else %}<span class="text-muted">inconnu(e)</span>{% endif %}
+                            {% if not conjoint or visible(conjoint) %}
+                                <span class="text-muted" style="font-size: 0.82rem;">({{ u.type_union or 'union' }}{% if u.date_union %}, {{ u.date_union }}{% endif %}{% if u.lieu_union %}, {{ u.lieu_union }}{% endif %})</span>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted">Aucune union enregistrée.</p>
+            {% endif %}
+        </div>
+
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <h2>Enfants{% if personne.enfants %} ({{ personne.enfants | length }}){% endif %}</h2>
+            {% if personne.enfants %}
+                <ul>
+                    {% for enfant in personne.enfants %}
+                        <li>{{ lien(enfant) }}{% if visible(enfant) and enfant.date_naissance %} <span class="text-muted" style="font-size: 0.82rem;">({{ enfant.date_naissance }})</span>{% endif %}</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted">Aucun enfant enregistré.</p>
+            {% endif %}
+        </div>
+
+        <div style="margin-top: 2rem;">
+            <a href="{{ url_for('arbre_public_vue', id=personne.id) }}" class="btn-link">← Retour à l'arbre</a>
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rechercher dans mon arbre - Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container container-wide">
+        {% set page_subtitle = 'Rechercher dans mon arbre' %}
+        {% include 'header.html' %}
+
+        <form method="GET" action="{{ url_for('recherche_mon_arbre') }}" style="margin-bottom: 1.5rem;">
+            <div class="form-group">
+                <label for="q">Nom, prénom ou surnom</label>
+                <input type="text" id="q" name="q" value="{{ q }}" class="form-control" placeholder="Ex: Martin, Jeanne, Mimi..." autofocus>
+            </div>
+            <div style="display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
+                <div class="form-group" style="flex: 1; min-width: 180px;">
+                    <label for="lieu">Lieu (naissance ou décès)</label>
+                    <input type="text" id="lieu" name="lieu" value="{{ lieu }}" class="form-control" placeholder="Ex: Lyon">
+                </div>
+                <div class="form-group" style="min-width: 150px;">
+                    <label for="statut">Statut vital</label>
+                    <select id="statut" name="statut" class="form-control">
+                        <option value="">Tous</option>
+                        <option value="vivant" {% if statut == 'vivant' %}selected{% endif %}>Vivant</option>
+                        <option value="décédé" {% if statut == 'décédé' %}selected{% endif %}>Décédé</option>
+                        <option value="inconnu" {% if statut == 'inconnu' %}selected{% endif %}>Inconnu</option>
+                    </select>
+                </div>
+                <div class="form-group" style="min-width: 150px;">
+                    <label for="sexe">Sexe</label>
+                    <select id="sexe" name="sexe" class="form-control">
+                        <option value="">Tous</option>
+                        <option value="M" {% if sexe == 'M' %}selected{% endif %}>Masculin</option>
+                        <option value="F" {% if sexe == 'F' %}selected{% endif %}>Féminin</option>
+                        <option value="inconnu" {% if sexe == 'inconnu' %}selected{% endif %}>Non renseigné</option>
+                    </select>
+                </div>
+                <label style="display: flex; align-items: center; gap: 0.5rem; padding-bottom: 0.75rem; cursor: pointer;">
+                    <input type="checkbox" name="avec_source" value="1" {% if avec_source %}checked{% endif %}> A au moins une source
+                </label>
+            </div>
+            <div style="margin-top: 0.75rem; display: flex; gap: 0.75rem;">
+                <button type="submit" class="btn btn-primary">🔍 Rechercher</button>
+                <a href="{{ url_for('recherche_mon_arbre') }}" class="btn btn-secondary">Réinitialiser</a>
+            </div>
+        </form>
+
+        <p class="text-muted">{{ resultats|length }} résultat{{ 's' if resultats|length > 1 }}</p>
+
+        {% if resultats %}
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr><th>Nom</th><th>Prénom</th><th>Naissance</th><th>Décès</th><th>Statut</th></tr>
+                </thead>
+                <tbody>
+                    {% for p in resultats %}
+                    <tr>
+                        <td><a href="{{ url_for('fiche_personne', id=p.id) }}" class="btn-link" style="font-weight: 700;">{{ p.nom }}</a></td>
+                        <td>
+                            <a href="{{ url_for('fiche_personne', id=p.id) }}" class="btn-link">{{ p.prenom }}</a>
+                            {% if p.surnom %}<span class="text-muted" style="font-size: 0.8rem;"> « {{ p.surnom }} »</span>{% endif %}
+                        </td>
+                        <td>{{ p.date_naissance or '-' }}{% if p.lieu_naissance %}<span class="text-muted" style="display: block; font-size: 0.8rem;">{{ p.lieu_naissance }}</span>{% endif %}</td>
+                        <td>{{ p.date_deces or '-' }}{% if p.lieu_deces %}<span class="text-muted" style="display: block; font-size: 0.8rem;">{{ p.lieu_deces }}</span>{% endif %}</td>
+                        <td><span class="badge badge-{{ p.statut_vital or 'inconnu' }}">{{ p.statut_vital or 'inconnu' }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+            <p>Aucune personne ne correspond à ces critères.</p>
+        {% endif %}
+
+        <div style="margin-top: 2rem;">
+            <a href="{{ url_for('liste_personnes') }}" class="btn-link">← Retour à la liste des personnes</a>
+        </div>
+    </div>
+</body>
+</html>

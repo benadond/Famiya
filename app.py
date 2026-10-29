@@ -5,7 +5,7 @@ import unicodedata
 from datetime import datetime
 from functools import wraps
 from difflib import SequenceMatcher
-from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify
+from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify, abort
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 from werkzeug.utils import secure_filename
@@ -1714,6 +1714,15 @@ def recherche_publique():
                            results=results)
 
 
+@app.route('/arbre/public/personne/<int:id>')
+def fiche_publique(id):
+    personne = Personne.query.get_or_404(id)
+    if should_anonymize_person_for_public(personne):
+        abort(403)
+    # Les proches masqués ne sont ni nommés ni liés : le gabarit teste chacun avec ce même contrôle.
+    return render_template('personne_publique.html', personne=personne,
+                           visible=lambda p: not should_anonymize_person_for_public(p))
+
 @app.route('/arbre/public')
 @app.route('/arbre/public/<int:id>')
 def arbre_public_vue(id=None):
@@ -1867,6 +1876,43 @@ def arbre_vue(id=None):
 def liste_personnes():
     personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
     return render_template('personnes.html', personnes=personnes)
+
+@app.route('/mon-arbre/recherche')
+@login_required
+def recherche_mon_arbre():
+    q = normalize_text(request.args.get('q', ''))
+    lieu = normalize_text(request.args.get('lieu', ''))
+    statut = request.args.get('statut', '')
+    sexe = request.args.get('sexe', '')
+    avec_source = request.args.get('avec_source') == '1'
+
+    query = Personne.query.filter_by(user_id=current_user.id)
+    if statut == 'décédé':
+        query = query.filter(Personne.statut_vital.in_(['décédé', 'decede']))
+    elif statut == 'inconnu':
+        query = query.filter((Personne.statut_vital == 'inconnu') | Personne.statut_vital.is_(None))
+    elif statut == 'vivant':
+        query = query.filter(Personne.statut_vital == 'vivant')
+    if sexe in ('M', 'F'):
+        query = query.filter(Personne.sexe == sexe)
+    elif sexe == 'inconnu':
+        query = query.filter((Personne.sexe.is_(None)) | (Personne.sexe == ''))
+    if avec_source:
+        query = query.filter(Personne.sources.any())
+
+    # Texte et lieu filtrés en Python : insensible aux accents et à la casse, comme normalize_text ailleurs.
+    # shortcut: filtrage en mémoire, à passer en SQL si un arbre dépasse quelques milliers de personnes.
+    resultats = []
+    for p in query.order_by(Personne.nom, Personne.prenom).all():
+        if q and not all(t in normalize_text(f'{p.nom} {p.prenom} {p.surnom or ""}') for t in q.split()):
+            continue
+        if lieu and lieu not in normalize_text(f'{p.lieu_naissance or ""} {p.lieu_deces or ""}'):
+            continue
+        resultats.append(p)
+
+    return render_template('recherche_mon_arbre.html', resultats=resultats,
+                           q=request.args.get('q', ''), lieu=request.args.get('lieu', ''),
+                           statut=statut, sexe=sexe, avec_source=avec_source)
 
 @app.route('/personne/<int:id>')
 @login_required

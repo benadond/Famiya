@@ -516,6 +516,9 @@
                         <button type="button" id="drawer-btn-recenter" class="btn btn-secondary" style="font-size: 0.875rem; border-color: #0284c7; color: #38bdf8;">
                             🌳 Recentrer l'arbre ici
                         </button>
+                        <a id="drawer-btn-detail" href="#" class="btn btn-secondary" style="font-size: 0.875rem; text-decoration: none; justify-content: center;">
+                            📄 Voir la fiche détaillée
+                        </a>
 
                         {% if not current_user.is_authenticated %}
                             <div class="public-drawer-cta">
@@ -923,6 +926,12 @@
                 } else {
                     unionContainer.innerHTML = '<div style="font-size:0.85rem; color:#94a3b8; font-style:italic;">Aucune union enregistrée</div>';
                 }
+            }
+
+            var btnDetail = document.getElementById("drawer-btn-detail");
+            if (btnDetail) {
+                btnDetail.href = '/arbre/public/personne/' + p.id;
+                btnDetail.style.display = isPrivate ? 'none' : '';
             }
 
             if (btnRecenter) {
