@@ -57,11 +57,14 @@ class TestGedcom(unittest.TestCase):
 
         ged = generate_gedcom_content(user_id=demo.id)
 
-        # En-tête standard
+        # En-tête standard et soumissionnaire
         self.assertIn("0 HEAD", ged)
         self.assertIn("1 SOUR Famiya", ged)
+        self.assertIn("1 SUBM @U1@", ged)
         self.assertIn("2 VERS 5.5.1", ged)
         self.assertIn("1 CHAR UTF-8", ged)
+        self.assertIn("0 @U1@ SUBM", ged)
+        self.assertIn("1 NAME Famiya", ged)
 
         # Individus et nom de jeune fille
         self.assertIn("1 NAME Jean /Martin/", ged)
@@ -81,8 +84,10 @@ class TestGedcom(unittest.TestCase):
         self.assertIn("1 WIFE @I", ged)
         self.assertIn("1 CHIL @I", ged)
 
-        # Sources et fin de fichier
+        # Sources (PUBL et NOTE de consultation) et fin de fichier
         self.assertIn("0 @S", ged)
+        self.assertIn("1 PUBL Archives de Paris", ged)
+        self.assertIn("1 NOTE Consulté le 15 JAN 2026", ged)
         self.assertIn("0 TRLR", ged)
 
     def test_export_masquer_vivants(self):
@@ -178,6 +183,13 @@ class TestGedcom(unittest.TestCase):
             self.assertEqual(Union.query.filter_by(user_id=target_user.id).count(), demo_u)
             self.assertEqual(Source.query.filter_by(user_id=target_user.id).count(), demo_s)
 
+            # Vérifie le contenu précis des sources réimportées
+            imported_src = Source.query.filter_by(user_id=target_user.id, titre="Acte de naissance de Jean Martin").first()
+            self.assertIsNotNone(imported_src)
+            self.assertEqual(imported_src.reference, "Archives de Paris - V4E 4512, acte n° 142")
+            self.assertEqual(imported_src.date_consultation, "15 janvier 2026")
+            self.assertEqual(imported_src.notes, "Acte original conservé aux archives départementales.")
+
         finally:
             Source.query.filter_by(user_id=target_user.id).delete()
             Personne.query.filter_by(user_id=target_user.id).delete()
@@ -239,6 +251,117 @@ class TestGedcom(unittest.TestCase):
             app.config["TESTING"] = prev_testing
             self.app_ctx = app.app_context()
             self.app_ctx.push()
+
+    def test_subm_and_sources_publ_note_roundtrip_and_compat(self):
+        # 1. Vérification de l'export sur le compte demo
+        demo = User.query.filter_by(email="demo@famiya.fr").first()
+        self.assertIsNotNone(demo)
+        ged = generate_gedcom_content(user_id=demo.id)
+
+        # Enregistrement SUBM et référence dans l'en-tête
+        self.assertIn("1 SUBM @U1@", ged)
+        self.assertIn("0 @U1@ SUBM", ged)
+        self.assertIn("1 NAME Famiya", ged)
+
+        # Vérification du format des sources : 1 PUBL et 1 NOTE Consulté le
+        self.assertIn("1 PUBL Archives de Paris", ged)
+        self.assertIn("1 NOTE Consulté le 15 JAN 2026", ged)
+        self.assertNotIn("1 REFN Archives de Paris", ged)
+
+        # 2. Test d'import du nouveau format (PUBL + NOTE Consulté le)
+        test_user = User(email="test_source_format@famiya.fr", nom_affichage="Test Format")
+        test_user.set_password("pass1234")
+        db.session.add(test_user)
+        db.session.commit()
+
+        try:
+            new_format_ged = (
+                "0 HEAD\n"
+                "1 SOUR Famiya\n"
+                "1 SUBM @U1@\n"
+                "1 GEDC\n"
+                "2 VERS 5.5.1\n"
+                "2 FORM LINEAGE-LINKED\n"
+                "1 CHAR UTF-8\n"
+                "0 @U1@ SUBM\n"
+                "1 NAME Famiya\n"
+                "0 @I1@ INDI\n"
+                "1 NAME Albert /Camus/\n"
+                "1 SEX M\n"
+                "1 SOUR @S1@\n"
+                "0 @S1@ SOUR\n"
+                "1 TITL Acte de naissance\n"
+                "1 PUBL ARCH-1913-B12\n"
+                "1 NOTE Consulté le 7 NOV 2025\n"
+                "2 CONT Document certifié conforme par la mairie.\n"
+                "0 TRLR\n"
+            )
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".ged", delete=False, encoding="utf-8") as f:
+                f.write(new_format_ged)
+                fpath_new = f.name
+
+            try:
+                parse_and_import_gedcom(fpath_new, user_id=test_user.id)
+            finally:
+                if os.path.exists(fpath_new):
+                    os.remove(fpath_new)
+
+            src = Source.query.filter_by(user_id=test_user.id).first()
+            self.assertIsNotNone(src)
+            self.assertEqual(src.titre, "Acte de naissance")
+            self.assertEqual(src.reference, "ARCH-1913-B12")
+            self.assertEqual(src.date_consultation, "7 novembre 2025")
+            self.assertEqual(src.notes, "Document certifié conforme par la mairie.")
+
+            # Nettoyage intermédiaire
+            Source.query.filter_by(user_id=test_user.id).delete()
+            Personne.query.filter_by(user_id=test_user.id).delete()
+            Union.query.filter_by(user_id=test_user.id).delete()
+            db.session.commit()
+
+            # 3. Test de rétro-compatibilité (ancien export avec REFN et DATA/DATE)
+            legacy_format_ged = (
+                "0 HEAD\n"
+                "1 SOUR OldApp\n"
+                "1 GEDC\n"
+                "2 VERS 5.5.1\n"
+                "2 FORM LINEAGE-LINKED\n"
+                "1 CHAR UTF-8\n"
+                "0 @I1@ INDI\n"
+                "1 NAME Victor /Hugo/\n"
+                "1 SEX M\n"
+                "1 SOUR @S1@\n"
+                "0 @S1@ SOUR\n"
+                "1 TITL Registre paroissial\n"
+                "1 REFN REG-1802-VH\n"
+                "1 DATA\n"
+                "2 DATE 26 FEB 2024\n"
+                "1 NOTE Note ancienne d'archive.\n"
+                "0 TRLR\n"
+            )
+            with tempfile.NamedTemporaryFile(mode="w", suffix=".ged", delete=False, encoding="utf-8") as f:
+                f.write(legacy_format_ged)
+                fpath_leg = f.name
+
+            try:
+                parse_and_import_gedcom(fpath_leg, user_id=test_user.id)
+            finally:
+                if os.path.exists(fpath_leg):
+                    os.remove(fpath_leg)
+
+            src_leg = Source.query.filter_by(user_id=test_user.id).first()
+            self.assertIsNotNone(src_leg)
+            self.assertEqual(src_leg.titre, "Registre paroissial")
+            self.assertEqual(src_leg.reference, "REG-1802-VH")
+            self.assertEqual(src_leg.date_consultation, "26 février 2024")
+            self.assertEqual(src_leg.notes, "Note ancienne d'archive.")
+
+        finally:
+            Source.query.filter_by(user_id=test_user.id).delete()
+            Personne.query.filter_by(user_id=test_user.id).delete()
+            Union.query.filter_by(user_id=test_user.id).delete()
+            User.query.filter_by(id=test_user.id).delete()
+            db.session.commit()
 
 
 if __name__ == "__main__":

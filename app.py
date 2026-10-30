@@ -1103,14 +1103,25 @@ def parse_and_import_gedcom(filepath, user_id=None):
                 tag = child.get_tag()
                 if tag == 'TITL':
                     titre = child.get_value() or ''
+                elif tag == 'PUBL':
+                    val = child.get_value() or ''
+                    for sub in child.get_child_elements():
+                        if sub.get_tag() == 'CONT':
+                            val += '\n' + (sub.get_value() or '')
+                        elif sub.get_tag() == 'CONC':
+                            val += (sub.get_value() or '')
+                    reference = val
                 elif tag in ['REFN', 'REPO']:
-                    reference = child.get_value() or ''
+                    if not reference:
+                        reference = child.get_value() or ''
                 elif tag == 'DATA':
                     for sub in child.get_child_elements():
                         if sub.get_tag() == 'DATE':
                             date_consult = sub.get_value() or ''
                 elif tag == 'NOTE':
-                    notes_lines.append(child.get_value() or '')
+                    val = child.get_value() or ''
+                    if val.strip():
+                        notes_lines.append(val)
                     for sub in child.get_child_elements():
                         if sub.get_tag() == 'CONT':
                             notes_lines.append(sub.get_value() or '')
@@ -1120,11 +1131,21 @@ def parse_and_import_gedcom(filepath, user_id=None):
                             else:
                                 notes_lines.append(sub.get_value() or '')
 
+            final_notes = []
+            for line in notes_lines:
+                m = re.match(r'^[Cc]onsult[eé]\s+le\s+(.+)$', line.strip())
+                if m and not date_consult:
+                    date_consult = m.group(1).strip()
+                elif m and date_consult:
+                    pass
+                else:
+                    final_notes.append(line)
+
             sources_catalog[pointer] = {
                 'titre': titre.strip() or 'Source GEDCOM',
                 'reference': reference.strip() or None,
                 'date_consultation': convert_gedcom_date_to_french(date_consult) if date_consult else None,
-                'notes': '\n'.join(notes_lines).strip() or None
+                'notes': '\n'.join(final_notes).strip() or None
             }
 
     # 3. Création des Personnes à partir des enregistrements INDI
@@ -3025,10 +3046,13 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False):
     lines.append("0 HEAD")
     lines.append("1 SOUR Famiya")
     lines.append("2 VERS 1.0")
+    lines.append("1 SUBM @U1@")
     lines.append("1 GEDC")
     lines.append("2 VERS 5.5.1")
     lines.append("2 FORM LINEAGE-LINKED")
     lines.append("1 CHAR UTF-8")
+    lines.append("0 @U1@ SUBM")
+    lines.append("1 NAME Famiya")
 
     personnes = Personne.query.filter_by(user_id=user_id).order_by(Personne.id).all()
     unions = Union.query.filter_by(user_id=user_id).order_by(Union.id).all()
@@ -3187,16 +3211,18 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False):
         lines.append(f"0 @S{s.id}@ SOUR")
         lines.append(f"1 TITL {s.titre.strip()}")
         if s.reference:
-            lines.append(f"1 REFN {s.reference.strip()}")
-        if s.date_consultation:
-            lines.append("1 DATA")
-            lines.append(f"2 DATE {convert_french_date_to_gedcom(s.date_consultation)}")
+            lines.append(f"1 PUBL {s.reference.strip()}")
 
-        source_notes = s.notes or ""
+        note_parts = []
+        if s.date_consultation:
+            note_parts.append(f"Consulté le {convert_french_date_to_gedcom(s.date_consultation)}")
+        if s.notes:
+            note_parts.append(s.notes.strip())
         if s.documents:
             doc_names = ", ".join(d.nom_original for d in s.documents)
-            doc_line = f"Documents rattachés : {doc_names}"
-            source_notes = f"{source_notes}\n{doc_line}".strip() if source_notes else doc_line
+            note_parts.append(f"Documents rattachés : {doc_names}")
+
+        source_notes = "\n".join(note_parts).strip()
         if source_notes:
             for nl in format_gedcom_note(1, source_notes):
                 lines.append(nl)
