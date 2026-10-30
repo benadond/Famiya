@@ -5,7 +5,7 @@ import unicodedata
 from datetime import datetime
 from functools import wraps
 from difflib import SequenceMatcher
-from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify, abort
+from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify, abort, send_from_directory
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 from werkzeug.utils import secure_filename
@@ -1865,6 +1865,11 @@ def fusionner_doublon():
         return redirect(url_for('fiche_personne', id=keep_p.id))
 
     return render_template('fusion_form.html', p1=p1, p2=p2)
+
+
+@app.route('/favicon.ico')
+def favicon():
+    return send_from_directory(os.path.join(app.root_path, 'static'), 'favicon.ico', mimetype='image/vnd.microsoft.icon')
 
 
 @app.route('/')

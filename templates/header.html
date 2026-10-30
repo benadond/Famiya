@@ -5,6 +5,14 @@
         z-index: 5000;
     }
 
+    /* ---- Header logo ---- */
+    .header-logo-img {
+        height: 44px;
+        width: auto;
+        display: block;
+        max-width: 100%;
+    }
+
     /* ---- Dropdown desktop ---- */
     .famiya-dropdown {
         position: relative;
@@ -255,17 +263,21 @@
         .header-top-row {
             gap: 0.5rem;
         }
+
+        .header-logo-img {
+            height: 36px;
+        }
     }
 </style>
 
 <header class="header-nav" style="margin-bottom: 2rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border-color, #1e293b);">
     <div class="header-top-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: nowrap; gap: 0.75rem;">
         <!-- Logo + subtitle -->
-        <div style="min-width: 0; flex-shrink: 1;">
-            <h1 style="margin: 0; font-size: 1.6rem; letter-spacing: -0.02em;">
-                <a href="{{ url_for('home') }}" style="color: var(--text-primary, #f8fafc); text-decoration: none; font-weight: 700;">Famiya</a>
-            </h1>
-            <p class="subtitle" style="margin-top: 2px; font-size: 0.85rem; color: var(--text-secondary, #94a3b8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+        <div style="min-width: 0; flex-shrink: 1; display: flex; flex-direction: column; justify-content: center;">
+            <a href="{{ url_for('home') }}" style="display: inline-block; text-decoration: none; line-height: 1;" title="Famiya - Accueil">
+                <img src="{{ url_for('static', filename='img/logo-famiya.png') }}" alt="Famiya" class="header-logo-img">
+            </a>
+            <p class="subtitle" style="margin-top: 4px; font-size: 0.85rem; color: var(--text-secondary, #94a3b8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                 {{ page_subtitle if page_subtitle else 'Généalogie collaborative' }}
             </p>
         </div>
@@ -334,7 +346,9 @@
 <div class="mobile-nav-overlay" id="mobile-nav-overlay" onclick="closeMobileNavOnOverlay(event)" role="dialog" aria-modal="true" aria-label="Menu de navigation">
     <div class="mobile-nav-panel" id="mobile-nav-panel">
         <div class="mobile-nav-header">
-            <span class="mobile-nav-title">🌳 Famiya</span>
+            <span class="mobile-nav-title">
+                <img src="{{ url_for('static', filename='img/logo-famiya.png') }}" alt="Famiya" style="height: 32px; width: auto; vertical-align: middle;">
+            </span>
             <button class="mobile-nav-close" onclick="closeMobileNav()" aria-label="Fermer le menu">✕</button>
         </div>
 
