@@ -183,7 +183,7 @@
             </form>
 
             <div class="auth-footer">
-                Pas encore de compte ? <a href="{{ url_for('inscription') }}">S'inscrire</a>
+                Pas encore de compte ? <a href="{{ url_for('inscription', next=request.args.get('next')) }}">S'inscrire</a>
             </div>
         </div>
     </div>

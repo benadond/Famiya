@@ -1,5 +1,6 @@
 import unittest
 
+import tests.db_isolee  # noqa: F401  (doit précéder l'import de app)
 from app import (
     Arbre,
     ArbreMembre,

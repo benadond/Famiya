@@ -1,9 +1,11 @@
 import os
 import uuid
 import re
+import hashlib
+import secrets
 import unicodedata
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import wraps
 from difflib import SequenceMatcher
 from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify, abort, send_from_directory
@@ -22,7 +24,10 @@ csrf = CSRFProtect(app)
 # Configuration
 app.config['SECRET_KEY'] = os.environ.get('FAMIYA_SECRET_KEY', 'dev-secret-key-famiya-2026-CHANGE-EN-PROD')
 database_path = os.environ.get('FAMIYA_DATABASE_PATH')
-app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{database_path}' if database_path else 'sqlite:///famiya.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = (
+    os.environ.get('FAMIYA_DATABASE_URL')  # utilisé par les tests pour une base temporaire
+    or (f'sqlite:///{database_path}' if database_path else 'sqlite:///famiya.db')
+)
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 # Sécurité des cookies de session
@@ -155,6 +160,53 @@ class ArbreMembre(db.Model):
         db.UniqueConstraint('arbre_id', 'user_id', name='_arbre_user_uc'),
         db.CheckConstraint("role IN ('proprietaire', 'validateur', 'contributeur', 'lecteur')", name='_arbre_role_ck'),
     )
+
+
+ROLES_INVITATION = ('validateur', 'contributeur', 'lecteur')
+DUREE_INVITATION = timedelta(days=7)
+
+
+def hash_token_invitation(token):
+    return hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+
+class Invitation(db.Model):
+    __tablename__ = 'invitation'
+
+    id = db.Column(db.Integer, primary_key=True)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
+    role = db.Column(db.String(20), nullable=False)
+    token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
+    cree_par_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    expire_le = db.Column(db.DateTime, default=lambda: datetime.utcnow() + DUREE_INVITATION, nullable=False)
+    utilisee_par_id = db.Column(db.Integer, db.ForeignKey('user.id'))
+    utilisee_le = db.Column(db.DateTime)
+    revoquee = db.Column(db.Boolean, default=False, nullable=False)
+
+    arbre = db.relationship('Arbre', backref=db.backref('invitations', cascade='all, delete-orphan', lazy=True))
+    cree_par = db.relationship('User', foreign_keys=[cree_par_id])
+    utilisee_par = db.relationship('User', foreign_keys=[utilisee_par_id])
+
+    __table_args__ = (
+        db.CheckConstraint("role IN ('validateur', 'contributeur', 'lecteur')", name='_invitation_role_ck'),
+    )
+
+    @property
+    def valide(self):
+        return not self.revoquee and self.utilisee_par_id is None and self.expire_le > datetime.utcnow()
+
+    @classmethod
+    def creer(cls, arbre, role, cree_par):
+        """Crée l'invitation et renvoie (invitation, token en clair) ; le token n'est jamais stocké."""
+        token = secrets.token_urlsafe(32)
+        invitation = cls(arbre_id=arbre.id, role=role, cree_par_id=cree_par.id, token_hash=hash_token_invitation(token))
+        db.session.add(invitation)
+        return invitation, token
+
+    @classmethod
+    def par_token(cls, token):
+        return cls.query.filter_by(token_hash=hash_token_invitation(token)).first()
 
 
 # Modèle Personne
@@ -1553,6 +1605,14 @@ def parse_and_import_gedcom(filepath, user_id=None):
 
 # --- ROUTES AUTHENTIFICATION ---
 
+def redirection_suivante():
+    """URL `next` si elle est locale (refuse //hote et \\hote), sinon l'accueil."""
+    next_page = request.args.get('next', '')
+    if next_page.startswith('/') and not next_page.startswith(('//', '/\\')):
+        return redirect(next_page)
+    return redirect(url_for('home'))
+
+
 @app.route('/inscription', methods=['GET', 'POST'])
 def inscription():
     if current_user.is_authenticated:
@@ -1578,6 +1638,8 @@ def inscription():
 
         login_user(user)
         flash(f"✨ Bienvenue {user.nom_affichage} ! Votre espace généalogique est prêt.", "success")
+        if request.args.get('next'):
+            return redirection_suivante()
         return redirect(url_for('arbre_vue'))
 
     return render_template('inscription.html', form=form)
@@ -1596,14 +1658,148 @@ def connexion():
         if user and user.check_password(form.mot_de_passe.data):
             login_user(user, remember=form.se_souvenir.data)
             flash(f"Ravi de vous revoir, {user.nom_affichage} !", "success")
-            next_page = request.args.get('next')
-            if next_page and next_page.startswith('/'):
-                return redirect(next_page)
-            return redirect(url_for('home'))
+            return redirection_suivante()
         else:
             flash("Adresse e-mail ou mot de passe incorrect.", "danger")
 
     return render_template('connexion.html', form=form)
+
+
+# --- MEMBRES ET INVITATIONS ---
+
+@app.context_processor
+def injecter_droit_membres():
+    if not current_user.is_authenticated:
+        return {'peut_gerer_membres': False}
+    return {'peut_gerer_membres': peut(current_user, arbre_courant(), 'gestion_membres')}
+
+
+def arbre_gerable():
+    """Arbre courant si l'utilisateur a le droit 'gestion_membres', sinon 404 (n'en révèle rien)."""
+    arbre = arbre_courant()
+    if not arbre or not peut(current_user, arbre, 'gestion_membres'):
+        abort(404)
+    return arbre
+
+
+def page_membres(arbre, lien=None):
+    membres = ArbreMembre.query.filter_by(arbre_id=arbre.id).order_by(ArbreMembre.created_at, ArbreMembre.id).all()
+    invitations = [i for i in Invitation.query.filter_by(arbre_id=arbre.id).order_by(Invitation.created_at.desc()) if i.valide]
+    return render_template('membres.html', arbre=arbre, membres=membres, invitations=invitations,
+                           roles=ROLES_INVITATION, lien=lien)
+
+
+@app.route('/arbre/membres')
+@login_required
+def membres_arbre():
+    return page_membres(arbre_gerable())
+
+
+@app.route('/arbre/membres/inviter', methods=['POST'])
+@login_required
+def inviter_membre():
+    arbre = arbre_gerable()
+    role = request.form.get('role')
+    if role not in ROLES_INVITATION:
+        flash("Rôle invalide.", "danger")
+        return redirect(url_for('membres_arbre'))
+    _, token = Invitation.creer(arbre, role, current_user)
+    db.session.commit()
+    # Rendu direct (pas de redirection) : le lien en clair n'est ni stocké ni rejouable.
+    return page_membres(arbre, lien=url_for('accepter_invitation', token=token, _external=True))
+
+
+@app.route('/arbre/membres/invitations/<int:invitation_id>/revoquer', methods=['POST'])
+@login_required
+def revoquer_invitation(invitation_id):
+    arbre = arbre_gerable()
+    invitation = Invitation.query.filter_by(id=invitation_id, arbre_id=arbre.id).first_or_404()
+    invitation.revoquee = True
+    db.session.commit()
+    flash("Invitation révoquée.", "success")
+    return redirect(url_for('membres_arbre'))
+
+
+def membre_modifiable(arbre, membre_id):
+    membre = ArbreMembre.query.filter_by(id=membre_id, arbre_id=arbre.id).first_or_404()
+    if membre.role == 'proprietaire':
+        abort(403)
+    return membre
+
+
+@app.route('/arbre/membres/<int:membre_id>/role', methods=['POST'])
+@login_required
+def changer_role_membre(membre_id):
+    membre = membre_modifiable(arbre_gerable(), membre_id)
+    role = request.form.get('role')
+    if role not in ROLES_INVITATION:
+        flash("Rôle invalide.", "danger")
+    else:
+        membre.role = role
+        db.session.commit()
+        flash("Rôle mis à jour.", "success")
+    return redirect(url_for('membres_arbre'))
+
+
+@app.route('/arbre/membres/<int:membre_id>/retirer', methods=['POST'])
+@login_required
+def retirer_membre(membre_id):
+    membre = membre_modifiable(arbre_gerable(), membre_id)
+    db.session.delete(membre)
+    db.session.commit()
+    flash("Membre retiré de l'arbre.", "success")
+    return redirect(url_for('membres_arbre'))
+
+
+@app.route('/invitation/<token>', methods=['GET', 'POST'])
+@login_required
+def accepter_invitation(token):
+    invitation = Invitation.par_token(token)
+    if not invitation or not invitation.valide:
+        # Même réponse pour inexistant, expiré, utilisé ou révoqué.
+        return render_template('invitation.html', erreur="Ce lien d'invitation est invalide ou a expiré."), 404
+    arbre = invitation.arbre
+    if arbre.proprietaire_id == current_user.id:
+        return render_template('invitation.html', erreur="Vous êtes le propriétaire de cet arbre."), 400
+    if role_dans_arbre(current_user, arbre):
+        return render_template('invitation.html', erreur="Vous êtes déjà membre de cet arbre."), 400
+
+    if request.method == 'POST':
+        # UPDATE conditionnel : deux acceptations simultanées ne peuvent pas toutes deux réussir.
+        maintenant = datetime.utcnow()
+        pris = Invitation.query.filter(
+            Invitation.id == invitation.id, Invitation.utilisee_par_id.is_(None),
+            Invitation.revoquee.is_(False), Invitation.expire_le > maintenant,
+        ).update({'utilisee_par_id': current_user.id, 'utilisee_le': maintenant}, synchronize_session=False)
+        if pris != 1:
+            db.session.rollback()
+            return render_template('invitation.html', erreur="Ce lien d'invitation est invalide ou a expiré."), 404
+        db.session.add(ArbreMembre(arbre_id=arbre.id, user_id=current_user.id, role=invitation.role))
+        db.session.commit()
+        flash(f"Vous avez rejoint « {arbre.nom} » en tant que {invitation.role}.", "success")
+        return redirect(url_for('arbres_partages'))
+
+    return render_template('invitation.html', invitation=invitation, arbre=arbre)
+
+
+@app.route('/arbres-partages')
+@login_required
+def arbres_partages():
+    membres = (ArbreMembre.query.filter(ArbreMembre.user_id == current_user.id, ArbreMembre.role != 'proprietaire')
+               .order_by(ArbreMembre.created_at).all())
+    return render_template('arbres_partages.html', membres=membres)
+
+
+@app.route('/arbres-partages/<int:arbre_id>/quitter', methods=['POST'])
+@login_required
+def quitter_arbre(arbre_id):
+    membre = ArbreMembre.query.filter_by(arbre_id=arbre_id, user_id=current_user.id).first_or_404()
+    if membre.role == 'proprietaire':
+        abort(403)
+    db.session.delete(membre)
+    db.session.commit()
+    flash("Vous avez quitté cet arbre.", "success")
+    return redirect(url_for('arbres_partages'))
 
 
 @app.route('/deconnexion')

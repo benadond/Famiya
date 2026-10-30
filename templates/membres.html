@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Membres de mon arbre — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
+    <style>
+        body { background-color: #0b0f19; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; }
+        .carte { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+        .carte h2 { margin: 0 0 1rem 0; font-size: 1.2rem; }
+        .ligne { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid #334155; }
+        .ligne:first-of-type { border-top: none; }
+        .discret { color: #94a3b8; font-size: 0.85rem; }
+        .actions { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+        select, input[readonly] { background: #0f172a; color: #f8fafc; border: 1px solid #334155; border-radius: 8px; padding: 0.4rem 0.6rem; }
+        input[readonly] { width: 100%; box-sizing: border-box; }
+        .lien-bloc { background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 10px; padding: 1rem; margin-top: 1rem; }
+    </style>
+</head>
+<body>
+    <div class="container container-wide" style="max-width: 960px; margin: 0 auto;">
+        {% set page_subtitle = '👥 Membres de mon arbre' %}
+        {% include 'header.html' %}
+
+        <h1 style="color: #ffffff; font-size: 1.8rem; font-weight: 800; margin: 0 0 1.5rem 0;">👥 Membres de « {{ arbre.nom }} »</h1>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash-message flash-{{ category }}" style="margin-bottom: 1rem;">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <div class="carte">
+            <h2>Inviter quelqu'un</h2>
+            <form method="POST" action="{{ url_for('inviter_membre') }}" class="actions">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label for="role-invitation">Rôle :</label>
+                <select name="role" id="role-invitation">
+                    {% for r in roles %}<option value="{{ r }}">{{ r }}</option>{% endfor %}
+                </select>
+                <button type="submit" class="btn btn-primary">Générer un lien</button>
+            </form>
+            <p class="discret" style="margin-bottom: 0;">Le lien est valable 7 jours et utilisable une seule fois. Aucun e-mail n'est envoyé : transmettez-le vous-même.</p>
+            {% if lien %}
+                <div class="lien-bloc">
+                    <label for="lien-invitation"><strong>Copiez ce lien maintenant :</strong> il ne sera plus affiché ensuite.</label>
+                    <input type="text" id="lien-invitation" value="{{ lien }}" readonly onclick="this.select()" style="margin-top: 0.5rem;">
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="carte">
+            <h2>Membres</h2>
+            {% for m in membres %}
+                <div class="ligne">
+                    <div>
+                        <strong>{{ m.user.nom_affichage }}</strong>
+                        <div class="discret">{{ m.role }} · depuis le {{ m.created_at.strftime('%d/%m/%Y') }}</div>
+                    </div>
+                    {% if m.role != 'proprietaire' %}
+                        <div class="actions">
+                            <form method="POST" action="{{ url_for('changer_role_membre', membre_id=m.id) }}" class="actions">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <select name="role" aria-label="Rôle de {{ m.user.nom_affichage }}">
+                                    {% for r in roles %}<option value="{{ r }}" {% if r == m.role %}selected{% endif %}>{{ r }}</option>{% endfor %}
+                                </select>
+                                <button type="submit" class="btn btn-secondary">Changer</button>
+                            </form>
+                            <form method="POST" action="{{ url_for('retirer_membre', membre_id=m.id) }}" onsubmit="return confirm('Retirer ce membre de l\'arbre ?');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn btn-secondary" style="color: #f87171;">Retirer</button>
+                            </form>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+
+        <div class="carte">
+            <h2>Invitations en attente</h2>
+            {% for i in invitations %}
+                <div class="ligne">
+                    <div>
+                        <strong>{{ i.role }}</strong>
+                        <div class="discret">expire le {{ i.expire_le.strftime('%d/%m/%Y à %H:%M') }} (UTC)</div>
+                    </div>
+                    <form method="POST" action="{{ url_for('revoquer_invitation', invitation_id=i.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary" style="color: #f87171;">Révoquer</button>
+                    </form>
+                </div>
+            {% else %}
+                <p class="discret" style="margin: 0;">Aucune invitation en attente.</p>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>

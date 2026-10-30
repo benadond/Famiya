@@ -329,6 +329,10 @@
                     <a href="{{ url_for('fusions_recentes') }}" class="famiya-dropdown-item">🕒 Fusions récentes</a>
                     <a href="{{ url_for('importer_gedcom') }}#import" class="famiya-dropdown-item">📥 Importer un GEDCOM</a>
                     <a href="{{ url_for('importer_gedcom') }}#export" class="famiya-dropdown-item">📤 Exporter mon GEDCOM</a>
+                    {% if peut_gerer_membres %}
+                        <a href="{{ url_for('membres_arbre') }}" class="famiya-dropdown-item">👥 Membres de mon arbre</a>
+                    {% endif %}
+                    <a href="{{ url_for('arbres_partages') }}" class="famiya-dropdown-item">🤝 Mes arbres partagés</a>
                 </div>
             </div>
 
@@ -369,6 +373,10 @@
             <a href="{{ url_for('fusions_recentes') }}" class="mobile-nav-link">🕒 Fusions récentes</a>
             <a href="{{ url_for('importer_gedcom') }}#import" class="mobile-nav-link">📥 Importer un GEDCOM</a>
             <a href="{{ url_for('importer_gedcom') }}#export" class="mobile-nav-link">📤 Exporter mon GEDCOM</a>
+            {% if peut_gerer_membres %}
+                <a href="{{ url_for('membres_arbre') }}" class="mobile-nav-link">👥 Membres de mon arbre</a>
+            {% endif %}
+            <a href="{{ url_for('arbres_partages') }}" class="mobile-nav-link">🤝 Mes arbres partagés</a>
 
             <div class="mobile-nav-separator"></div>
             <a href="{{ url_for('recherche_publique') }}" class="mobile-nav-link">🔍 Rechercher</a>

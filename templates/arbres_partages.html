@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mes arbres partagés — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
+    <style>
+        body { background-color: #0b0f19; color: #f8fafc; font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 20px; }
+        .carte { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+        .ligne { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid #334155; }
+        .ligne:first-of-type { border-top: none; }
+        .discret { color: #94a3b8; font-size: 0.85rem; }
+    </style>
+</head>
+<body>
+    <div class="container container-wide" style="max-width: 960px; margin: 0 auto;">
+        {% set page_subtitle = '🤝 Mes arbres partagés' %}
+        {% include 'header.html' %}
+
+        <h1 style="color: #ffffff; font-size: 1.8rem; font-weight: 800; margin: 0 0 1rem 0;">🤝 Mes arbres partagés</h1>
+
+        <div class="flash-message flash-warning" style="margin-bottom: 1.5rem;">
+            L'accès aux arbres partagés arrive bientôt : pour l'instant, vous voyez seulement la liste des arbres que vous avez rejoints.
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash-message flash-{{ category }}" style="margin-bottom: 1rem;">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <div class="carte">
+            {% for m in membres %}
+                <div class="ligne">
+                    <div>
+                        <strong>{{ m.arbre.nom }}</strong>
+                        <div class="discret">Propriétaire : {{ m.arbre.proprietaire.nom_affichage }} · mon rôle : {{ m.role }}</div>
+                    </div>
+                    <form method="POST" action="{{ url_for('quitter_arbre', arbre_id=m.arbre_id) }}" onsubmit="return confirm('Quitter cet arbre ?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="btn btn-secondary" style="color: #f87171;">Quitter cet arbre</button>
+                    </form>
+                </div>
+            {% else %}
+                <p class="discret" style="margin: 0;">Vous n'avez rejoint aucun arbre partagé.</p>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>
