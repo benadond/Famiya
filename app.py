@@ -8,7 +8,8 @@ from functools import wraps
 from difflib import SequenceMatcher
 from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify, abort, send_from_directory
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import text
+from sqlalchemy import event, text
+from sqlalchemy.orm import Session
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash, check_password_hash
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
@@ -20,7 +21,8 @@ csrf = CSRFProtect(app)
 
 # Configuration
 app.config['SECRET_KEY'] = os.environ.get('FAMIYA_SECRET_KEY', 'dev-secret-key-famiya-2026-CHANGE-EN-PROD')
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///famiya.db'
+database_path = os.environ.get('FAMIYA_DATABASE_PATH')
+app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{database_path}' if database_path else 'sqlite:///famiya.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 # Sécurité des cookies de session
@@ -35,6 +37,23 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 
 db = SQLAlchemy(app)
+
+
+@event.listens_for(Session, 'before_flush')
+def renseigner_arbre_id(session, flush_context, instances):
+    arbres = {}
+    for objet in list(session.new):
+        if not hasattr(objet, 'arbre_id') or getattr(objet, 'arbre_id', None) is not None or not getattr(objet, 'user_id', None):
+            continue
+        arbre = arbres.get(objet.user_id) or Arbre.query.filter_by(proprietaire_id=objet.user_id).order_by(Arbre.id).first()
+        if arbre is None:
+            user = session.get(User, objet.user_id)
+            arbre = Arbre(nom=f"Arbre de {user.nom_affichage}", proprietaire_id=user.id)
+            arbre.membres.append(ArbreMembre(user_id=user.id, role='proprietaire'))
+            session.add(arbre)
+        arbres[objet.user_id] = arbre
+        objet.arbre = arbre
+
 
 login_manager = LoginManager(app)
 login_manager.login_view = 'connexion'
@@ -76,11 +95,13 @@ class User(db.Model, UserMixin):
     def mode_confidentialite_effective(self):
         return self.confidentialite_arbre_effective
 
-    personnes = db.relationship('Personne', back_populates='user', lazy=True, cascade='all, delete-orphan', foreign_keys='Personne.user_id')
-    unions = db.relationship('Union', back_populates='user', lazy=True, cascade='all, delete-orphan')
-    sources = db.relationship('Source', back_populates='user', lazy=True, cascade='all, delete-orphan')
-    documents = db.relationship('Document', back_populates='user', lazy=True, cascade='all, delete-orphan')
-    fusions = db.relationship('FusionHistorique', back_populates='user', lazy=True, cascade='all, delete-orphan')
+    personnes = db.relationship('Personne', back_populates='user', lazy=True, foreign_keys='Personne.user_id')
+    unions = db.relationship('Union', back_populates='user', lazy=True)
+    sources = db.relationship('Source', back_populates='user', lazy=True)
+    documents = db.relationship('Document', back_populates='user', lazy=True)
+    fusions = db.relationship('FusionHistorique', back_populates='user', lazy=True)
+    arbres_possedes = db.relationship('Arbre', back_populates='proprietaire', lazy=True, cascade='all, delete-orphan', foreign_keys='Arbre.proprietaire_id')
+    arbres_membres = db.relationship('ArbreMembre', back_populates='user', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -91,13 +112,60 @@ class User(db.Model, UserMixin):
     def __repr__(self):
         return f'<User {self.email}>'
 
+ROLES_ARBRE = ('proprietaire', 'validateur', 'contributeur', 'lecteur')
+DROITS_PAR_ROLE = {
+    'proprietaire': {'lecture', 'ajout', 'modification', 'suppression', 'validation_fusions', 'gestion_membres', 'suppression_arbre'},
+    'validateur': {'lecture', 'ajout', 'modification', 'suppression', 'validation_fusions'},
+    'contributeur': {'lecture', 'ajout', 'modification'},
+    'lecteur': {'lecture'},
+}
+
+
+class Arbre(db.Model):
+    __tablename__ = 'arbre'
+
+    id = db.Column(db.Integer, primary_key=True)
+    nom = db.Column(db.String(150), nullable=False)
+    proprietaire_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    proprietaire = db.relationship('User', back_populates='arbres_possedes', foreign_keys=[proprietaire_id])
+    membres = db.relationship('ArbreMembre', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+    personnes = db.relationship('Personne', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+    unions = db.relationship('Union', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+    sources = db.relationship('Source', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+    documents = db.relationship('Document', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+    fusions = db.relationship('FusionHistorique', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+    correspondance_statuts = db.relationship('CorrespondanceStatut', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
+
+
+class ArbreMembre(db.Model):
+    __tablename__ = 'arbre_membre'
+
+    id = db.Column(db.Integer, primary_key=True)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    role = db.Column(db.String(20), nullable=False)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    arbre = db.relationship('Arbre', back_populates='membres')
+    user = db.relationship('User', back_populates='arbres_membres')
+
+    __table_args__ = (
+        db.UniqueConstraint('arbre_id', 'user_id', name='_arbre_user_uc'),
+        db.CheckConstraint("role IN ('proprietaire', 'validateur', 'contributeur', 'lecteur')", name='_arbre_role_ck'),
+    )
+
+
 # Modèle Personne
 class Personne(db.Model):
     __tablename__ = 'personne'
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     user = db.relationship('User', back_populates='personnes', foreign_keys=[user_id])
+    arbre = db.relationship('Arbre', back_populates='personnes')
 
     modifie_par_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     modifie_par = db.relationship('User', foreign_keys=[modifie_par_id])
@@ -183,14 +251,14 @@ class Personne(db.Model):
         if not unions_ids:
             return []
         return Personne.query.filter(
-            (Personne.user_id == self.user_id) &
+            (Personne.arbre_id == self.arbre_id) &
             (Personne.union_parentale_id.in_(unions_ids))
         ).all()
 
     @property
     def unions(self):
         raw_unions = Union.query.filter(
-            (Union.user_id == self.user_id) &
+            (Union.arbre_id == self.arbre_id) &
             ((Union.conjoint1_id == self.id) | (Union.conjoint2_id == self.id))
         ).all()
 
@@ -217,7 +285,9 @@ class Union(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     user = db.relationship('User', back_populates='unions')
+    arbre = db.relationship('Arbre', back_populates='unions')
 
     conjoint1_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=True)
     conjoint2_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=True)
@@ -232,7 +302,7 @@ class Union(db.Model):
 
     @property
     def enfants(self):
-        return Personne.query.filter_by(user_id=self.user_id, union_parentale_id=self.id).all()
+        return Personne.query.filter_by(arbre_id=self.arbre_id, union_parentale_id=self.id).all()
 
     @property
     def label_couple(self):
@@ -257,17 +327,19 @@ class CorrespondanceStatut(db.Model):
     __tablename__ = 'correspondance_statut'
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     my_person_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
     other_person_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
     statut = db.Column(db.String(20), nullable=False, default='nouveau')  # 'nouveau', 'confirme', 'decline'
     date_mise_a_jour = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = db.relationship('User', backref='correspondance_statuts')
+    arbre = db.relationship('Arbre', back_populates='correspondance_statuts')
     my_person = db.relationship('Personne', foreign_keys=[my_person_id])
     other_person = db.relationship('Personne', foreign_keys=[other_person_id])
 
     __table_args__ = (
-        db.UniqueConstraint('user_id', 'my_person_id', 'other_person_id', name='_user_match_uc'),
+        db.UniqueConstraint('arbre_id', 'my_person_id', 'other_person_id', name='_arbre_match_uc'),
     )
 
 
@@ -284,7 +356,44 @@ class ValeurRejetee(db.Model):
     personne = db.relationship('Personne', backref='valeurs_rejetees')
 
 
-def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lieu_union=None, user_id=None, notes=None):
+def arbre_pour_utilisateur(user):
+    if not user or not getattr(user, 'is_authenticated', True):
+        return None
+    return Arbre.query.filter_by(proprietaire_id=user.id).order_by(Arbre.id).first()
+
+
+def arbre_id_pour_user_id(user_id):
+    arbre = Arbre.query.filter_by(proprietaire_id=user_id).order_by(Arbre.id).first()
+    return arbre.id if arbre else None
+
+
+def arbre_courant():
+    return arbre_pour_utilisateur(current_user)
+
+
+def role_dans_arbre(user, arbre):
+    if not user or not arbre:
+        return None
+    membre = ArbreMembre.query.filter_by(user_id=user.id, arbre_id=arbre.id).first()
+    return membre.role if membre else None
+
+
+def peut(user, arbre, action):
+    return action in DROITS_PAR_ROLE.get(role_dans_arbre(user, arbre), set())
+
+
+def creer_arbre_par_defaut(user):
+    arbre = arbre_pour_utilisateur(user)
+    if arbre:
+        return arbre
+    arbre = Arbre(nom=f"Arbre de {user.nom_affichage}", proprietaire_id=user.id)
+    db.session.add(arbre)
+    db.session.flush()
+    db.session.add(ArbreMembre(arbre_id=arbre.id, user_id=user.id, role='proprietaire'))
+    return arbre
+
+
+def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lieu_union=None, user_id=None, arbre_id=None, notes=None):
     if not c1_id and not c2_id:
         return None
 
@@ -293,22 +402,26 @@ def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lie
 
     if user_id is None:
         user_id = current_user.id if current_user.is_authenticated else 1
+    if arbre_id is None:
+        user = db.session.get(User, user_id)
+        arbre = arbre_pour_utilisateur(user) or creer_arbre_par_defaut(user)
+        arbre_id = arbre.id
 
     existing = None
     if c1_id and c2_id:
         existing = Union.query.filter(
-            (Union.user_id == user_id) &
+            (Union.arbre_id == arbre_id) &
             (((Union.conjoint1_id == c1_id) & (Union.conjoint2_id == c2_id)) |
              ((Union.conjoint1_id == c2_id) & (Union.conjoint2_id == c1_id)))
         ).first()
     elif c1_id:
         existing = Union.query.filter(
-            (Union.user_id == user_id) &
+            (Union.arbre_id == arbre_id) &
             (Union.conjoint1_id == c1_id) & (Union.conjoint2_id == None)
         ).first()
     elif c2_id:
         existing = Union.query.filter(
-            (Union.user_id == user_id) &
+            (Union.arbre_id == arbre_id) &
             (Union.conjoint1_id == c2_id) & (Union.conjoint2_id == None)
         ).first()
 
@@ -325,6 +438,7 @@ def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lie
 
     new_u = Union(
         user_id=user_id,
+        arbre_id=arbre_id,
         conjoint1_id=c1_id,
         conjoint2_id=c2_id,
         type_union=type_union or 'mariage',
@@ -358,7 +472,7 @@ def cleanup_duplicate_unions():
                 dup_unions = union_list[1:]
 
                 for dup in dup_unions:
-                    enfants = Personne.query.filter_by(user_id=dup.user_id, union_parentale_id=dup.id).all()
+                    enfants = Personne.query.filter_by(arbre_id=dup.arbre_id, union_parentale_id=dup.id).all()
                     for child in enfants:
                         child.union_parentale_id = primary_union.id
 
@@ -377,7 +491,9 @@ class Source(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     user = db.relationship('User', back_populates='sources')
+    arbre = db.relationship('Arbre', back_populates='sources')
 
     personne_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False)
 
@@ -404,7 +520,9 @@ class Document(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     user = db.relationship('User', back_populates='documents')
+    arbre = db.relationship('Arbre', back_populates='documents')
 
     source_id = db.Column(db.Integer, db.ForeignKey('source.id'), nullable=False)
 
@@ -433,7 +551,9 @@ class FusionHistorique(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     user = db.relationship('User', back_populates='fusions')
+    arbre = db.relationship('Arbre', back_populates='fusions')
 
     created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
 
@@ -476,6 +596,7 @@ def serialize_personne(p):
     return {
         'id': p.id,
         'user_id': p.user_id,
+        'arbre_id': p.arbre_id,
         'nom': p.nom,
         'prenom': p.prenom,
         'nom_jeune_fille': p.nom_jeune_fille,
@@ -498,8 +619,33 @@ def serialize_personne(p):
     }
 
 
-with app.app_context():
+def migrer_arbres():
     db.create_all()
+    for table_name in ('personne', 'union', 'source', 'document', 'fusion_historique', 'correspondance_statut'):
+        columns = {row[1] for row in db.session.execute(text(f'PRAGMA table_info("{table_name}")'))}
+        if 'arbre_id' not in columns:
+            db.session.execute(text(f'ALTER TABLE "{table_name}" ADD COLUMN arbre_id INTEGER REFERENCES arbre(id)'))
+    db.session.commit()
+
+    for user in User.query.order_by(User.id):
+        arbre = Arbre.query.filter_by(proprietaire_id=user.id).order_by(Arbre.id).first()
+        if arbre is None:
+            arbre = Arbre(nom=f"Arbre de {user.nom_affichage}", proprietaire_id=user.id)
+            db.session.add(arbre)
+            db.session.flush()
+        membre = ArbreMembre.query.filter_by(arbre_id=arbre.id, user_id=user.id).first()
+        if membre is None:
+            db.session.add(ArbreMembre(arbre_id=arbre.id, user_id=user.id, role='proprietaire'))
+        for table_name in ('personne', 'union', 'source', 'document', 'fusion_historique', 'correspondance_statut'):
+            db.session.execute(
+                text(f'UPDATE "{table_name}" SET arbre_id = :arbre_id WHERE user_id = :user_id AND arbre_id IS NULL'),
+                {'arbre_id': arbre.id, 'user_id': user.id},
+            )
+    db.session.commit()
+
+
+with app.app_context():
+    migrer_arbres()
     try:
         db.session.execute(text("ALTER TABLE personne ADD COLUMN photo VARCHAR(255)"))
         db.session.commit()
@@ -574,6 +720,8 @@ def creer_admin_par_defaut():
         admin = User(email="admin@famiya.fr", nom_affichage="Administrateur", is_admin=True)
         admin.set_password("password")
         db.session.add(admin)
+        db.session.flush()
+        creer_arbre_par_defaut(admin)
         db.session.commit()
 
 def creer_demo_par_defaut():
@@ -589,6 +737,8 @@ def creer_demo_par_defaut():
     )
     demo_user.set_password("demo1234")
     db.session.add(demo_user)
+    db.session.flush()
+    creer_arbre_par_defaut(demo_user)
     db.session.commit()
 
     # 1. Grands-parents (parents de Jean Martin)
@@ -773,8 +923,8 @@ with app.app_context():
 def get_person_choices(exclude_id=None, user_id=None):
     if user_id is None and current_user.is_authenticated:
         user_id = current_user.id
-    
-    personnes = Personne.query.filter_by(user_id=user_id).order_by(Personne.nom, Personne.prenom).all()
+
+    personnes = Personne.query.filter_by(arbre_id=arbre_id_pour_user_id(user_id)).order_by(Personne.nom, Personne.prenom).all()
     choices = [(0, '-- Aucun / Inconnu --')]
     for p in personnes:
         if exclude_id is None or p.id != exclude_id:
@@ -910,10 +1060,10 @@ def is_personne_contemporaine(personne):
 
 
 def should_anonymize_person_for_public(personne):
-    if not personne or not personne.user:
+    if not personne or not personne.arbre or not personne.arbre.proprietaire:
         return True
 
-    owner = personne.user
+    owner = personne.arbre.proprietaire
     mode = getattr(owner, 'mode_confidentialite_effective', 'prive')
 
     # 1. Mode 100% privé
@@ -933,10 +1083,10 @@ def should_anonymize_person_for_public(personne):
 
 
 def build_public_family_tree_data(target_person, gen_haut=2, gen_bas=2):
-    if not target_person or not target_person.user:
+    if not target_person or not target_person.arbre or not target_person.arbre.proprietaire:
         return []
 
-    owner = target_person.user
+    owner = target_person.arbre.proprietaire
     if not owner.partage_correspondances or getattr(owner, 'arbre_tout_prive', False):
         return []
 
@@ -1078,6 +1228,11 @@ def parse_and_import_gedcom(filepath, user_id=None):
     et importe personnes, filiations, unions et sources dans SQLite pour un utilisateur."""
     if user_id is None:
         user_id = current_user.id if current_user.is_authenticated else 1
+    arbre = arbre_pour_utilisateur(db.session.get(User, user_id))
+    if arbre is None:
+        arbre = creer_arbre_par_defaut(db.session.get(User, user_id))
+        db.session.flush()
+    arbre_id = arbre.id
 
     from gedcom.parser import Parser
     from gedcom.element.individual import IndividualElement
@@ -1244,6 +1399,7 @@ def parse_and_import_gedcom(filepath, user_id=None):
 
         p = Personne(
             user_id=user_id,
+            arbre_id=arbre_id,
             nom=nom,
             prenom=prenom,
             nom_jeune_fille=nom_jeune_fille,
@@ -1270,6 +1426,7 @@ def parse_and_import_gedcom(filepath, user_id=None):
                     s_data = sources_catalog[sour_val]
                     s_obj = Source(
                         user_id=user_id,
+                        arbre_id=arbre_id,
                         personne_id=p.id,
                         titre=s_data['titre'],
                         reference=s_data['reference'],
@@ -1281,6 +1438,7 @@ def parse_and_import_gedcom(filepath, user_id=None):
                 elif sour_val and not sour_val.startswith('@'):
                     s_obj = Source(
                         user_id=user_id,
+                        arbre_id=arbre_id,
                         personne_id=p.id,
                         titre=sour_val,
                         reference=None,
@@ -1365,6 +1523,7 @@ def parse_and_import_gedcom(filepath, user_id=None):
                 date_union=marr_date_fr,
                 lieu_union=marr_plac,
                 user_id=user_id,
+                arbre_id=arbre_id,
                 notes=fam_notes
             )
             nb_unions += 1
@@ -1413,6 +1572,8 @@ def inscription():
         )
         user.set_password(form.mot_de_passe.data)
         db.session.add(user)
+        db.session.flush()
+        creer_arbre_par_defaut(user)
         db.session.commit()
 
         login_user(user)
@@ -1484,12 +1645,13 @@ def admin_dashboard():
 @admin_required
 def admin_user_tree(user_id):
     target_user = User.query.get_or_404(user_id)
+    arbre_id = arbre_id_pour_user_id(target_user.id)
     personne_id = request.args.get('id', type=int)
 
     if personne_id:
-        personne = Personne.query.filter_by(id=personne_id, user_id=target_user.id).first()
+        personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_id).first()
     else:
-        personne = Personne.query.filter_by(user_id=target_user.id).first()
+        personne = Personne.query.filter_by(arbre_id=arbre_id).first()
 
     if not personne:
         flash(f"L'utilisateur {target_user.nom_affichage} ({target_user.email}) n'a encore aucune personne dans son arbre.", "info")
@@ -1501,7 +1663,7 @@ def admin_user_tree(user_id):
     gen_bas = max(1, min(4, gen_bas))
 
     tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
-    toutes_personnes = Personne.query.filter_by(user_id=target_user.id).order_by(Personne.nom, Personne.prenom).all()
+    toutes_personnes = Personne.query.filter_by(arbre_id=arbre_id).order_by(Personne.nom, Personne.prenom).all()
 
     return render_template(
         'arbre.html',
@@ -1519,7 +1681,7 @@ def admin_user_tree(user_id):
 @admin_required
 def admin_user_personnes(user_id):
     target_user = User.query.get_or_404(user_id)
-    personnes = Personne.query.filter_by(user_id=target_user.id).order_by(Personne.nom, Personne.prenom).all()
+    personnes = Personne.query.filter_by(arbre_id=arbre_id_pour_user_id(target_user.id)).order_by(Personne.nom, Personne.prenom).all()
     return render_template('personnes.html', personnes=personnes, admin_view_user=target_user)
 
 
@@ -1543,7 +1705,7 @@ def admin_user_export_gedcom(user_id):
 @admin_required
 def admin_user_personne_detail(user_id, personne_id):
     target_user = User.query.get_or_404(user_id)
-    personne = Personne.query.filter_by(id=personne_id, user_id=target_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_id_pour_user_id(target_user.id)).first_or_404()
     return render_template('personne.html', personne=personne, admin_view_user=target_user)
 
 
@@ -1579,8 +1741,9 @@ def admin_supprimer_user(user_id):
 @admin_required
 def admin_vider_user_tree(user_id):
     target_user = User.query.get_or_404(user_id)
+    arbre_id = arbre_id_pour_user_id(target_user.id)
 
-    user_sources = Source.query.filter_by(user_id=target_user.id).all()
+    user_sources = Source.query.filter_by(arbre_id=arbre_id).all()
     for src in user_sources:
         for doc in src.documents:
             fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
@@ -1590,12 +1753,12 @@ def admin_vider_user_tree(user_id):
                 except Exception:
                     pass
 
-    CorrespondanceStatut.query.filter_by(user_id=target_user.id).delete()
-    ValeurRejetee.query.filter_by(user_id=target_user.id).delete()
-    Document.query.filter_by(user_id=target_user.id).delete()
-    Source.query.filter_by(user_id=target_user.id).delete()
-    Union.query.filter_by(user_id=target_user.id).delete()
-    Personne.query.filter_by(user_id=target_user.id).delete()
+    CorrespondanceStatut.query.filter_by(arbre_id=arbre_id).delete()
+    ValeurRejetee.query.filter(ValeurRejetee.personne_id.in_(Personne.query.with_entities(Personne.id).filter_by(arbre_id=arbre_id))).delete(synchronize_session=False)
+    Document.query.filter_by(arbre_id=arbre_id).delete()
+    Source.query.filter_by(arbre_id=arbre_id).delete()
+    Union.query.filter_by(arbre_id=arbre_id).delete()
+    Personne.query.filter_by(arbre_id=arbre_id).delete()
     db.session.commit()
 
     flash(f"🧹 L'arbre de l'utilisateur {target_user.nom_affichage} ({target_user.email}) a été entièrement vidé par l'administrateur.", "success")
@@ -2109,20 +2272,23 @@ def compare_persons(p1, p2):
     }
 
 def find_tree_matches(user):
-    if not user.partage_correspondances:
+    arbre = arbre_pour_utilisateur(user)
+    if not arbre or not arbre.proprietaire.partage_correspondances:
         return []
 
-    other_users = User.query.filter(User.id != user.id, User.partage_correspondances == True).all()
-    if not other_users:
+    autres_arbres = Arbre.query.join(User, Arbre.proprietaire_id == User.id).filter(
+        Arbre.id != arbre.id,
+        User.partage_correspondances == True,
+    ).all()
+    if not autres_arbres:
         return []
 
-    other_user_ids = [u.id for u in other_users]
-    my_persons = Personne.query.filter_by(user_id=user.id).all()
-    other_persons = Personne.query.filter(Personne.user_id.in_(other_user_ids)).all()
+    my_persons = Personne.query.filter_by(arbre_id=arbre.id).all()
+    other_persons = Personne.query.filter(Personne.arbre_id.in_([a.id for a in autres_arbres])).all()
 
     statuts_saved = {
-        (s.my_person_id, s.other_person_id): s.statut 
-        for s in CorrespondanceStatut.query.filter_by(user_id=user.id).all()
+        (s.my_person_id, s.other_person_id): s.statut
+        for s in CorrespondanceStatut.query.filter_by(arbre_id=arbre.id).all()
     }
 
     matches = []
@@ -2149,10 +2315,10 @@ def correspondances():
 @app.route('/correspondance/<int:my_person_id>/<int:other_person_id>')
 @login_required
 def correspondance_detail(my_person_id, other_person_id):
-    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first_or_404()
+    my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
     other_person = Personne.query.get_or_404(other_person_id)
 
-    if not other_person.user or not other_person.user.partage_correspondances:
+    if other_person.arbre_id == arbre_courant().id or not other_person.arbre.proprietaire.partage_correspondances:
         flash("Cet arbre ne participe pas au partage des correspondances.", "danger")
         return redirect(url_for('correspondances'))
 
@@ -2162,7 +2328,7 @@ def correspondance_detail(my_person_id, other_person_id):
         return redirect(url_for('correspondances'))
 
     statut_record = CorrespondanceStatut.query.filter_by(
-        user_id=current_user.id,
+        arbre_id=arbre_courant().id,
         my_person_id=my_person.id,
         other_person_id=other_person.id
     ).first()
@@ -2182,10 +2348,10 @@ def changer_statut_correspondance():
         flash("Mise à jour de statut invalide.", "danger")
         return redirect(url_for('correspondances'))
 
-    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first_or_404()
+    my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
 
     record = CorrespondanceStatut.query.filter_by(
-        user_id=current_user.id,
+        arbre_id=arbre_courant().id,
         my_person_id=my_person_id,
         other_person_id=other_person_id
     ).first()
@@ -2193,6 +2359,7 @@ def changer_statut_correspondance():
     if not record:
         record = CorrespondanceStatut(
             user_id=current_user.id,
+            arbre_id=arbre_courant().id,
             my_person_id=my_person_id,
             other_person_id=other_person_id,
             statut=statut
@@ -2237,13 +2404,13 @@ def copier_champ_correspondance():
         flash("Demande de copie invalide.", "danger")
         return redirect(url_for('correspondances'))
 
-    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first()
+    my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first()
     if not my_person:
         flash("Personne non trouvée dans votre arbre.", "danger")
         return redirect(url_for('correspondances'))
 
     other_person = Personne.query.get(other_person_id)
-    if not other_person or not other_person.user or not other_person.user.partage_correspondances:
+    if not other_person or other_person.arbre_id == arbre_courant().id or not other_person.arbre or not other_person.arbre.proprietaire.partage_correspondances:
         flash("Accès non autorisé aux données de l'autre arbre.", "danger")
         return redirect(url_for('correspondances'))
 
@@ -2273,13 +2440,13 @@ def copier_parent_correspondance():
         flash("Demande d'ajout de parent invalide.", "danger")
         return redirect(url_for('correspondances'))
 
-    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first()
+    my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first()
     if not my_person:
         flash("Personne non trouvée dans votre arbre.", "danger")
         return redirect(url_for('correspondances'))
 
     target_parent = Personne.query.get(target_parent_id)
-    if not target_parent or not target_parent.user or not target_parent.user.partage_correspondances:
+    if not target_parent or target_parent.arbre_id == arbre_courant().id or not target_parent.arbre or not target_parent.arbre.proprietaire.partage_correspondances:
         flash("Accès non autorisé aux données de l'autre arbre.", "danger")
         return redirect(url_for('correspondances'))
 
@@ -2363,7 +2530,7 @@ def rejeter_valeur_correspondance():
         flash("Demande de rejet de valeur invalide.", "danger")
         return redirect(url_for('correspondances'))
 
-    my_person = Personne.query.filter_by(id=my_person_id, user_id=current_user.id).first_or_404()
+    my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
 
     existing = ValeurRejetee.query.filter_by(
         user_id=current_user.id,
@@ -2406,7 +2573,7 @@ def supprimer_valeur_rejetee(id):
 # --- MOTEUR DE DÉTECTION ET FUSION DES DOUBLONS INTERNES ---
 
 def find_internal_duplicates(user):
-    my_persons = Personne.query.filter_by(user_id=user.id).order_by(Personne.id).all()
+    my_persons = Personne.query.filter_by(arbre_id=arbre_pour_utilisateur(user).id).order_by(Personne.id).all()
     if len(my_persons) < 2:
         return []
 
@@ -2441,8 +2608,8 @@ def fusionner_doublon():
         flash("Sélection de doublons invalide.", "danger")
         return redirect(url_for('liste_doublons'))
 
-    p1 = Personne.query.filter_by(id=p1_id, user_id=current_user.id).first_or_404()
-    p2 = Personne.query.filter_by(id=p2_id, user_id=current_user.id).first_or_404()
+    p1 = Personne.query.filter_by(id=p1_id, arbre_id=arbre_courant().id).first_or_404()
+    p2 = Personne.query.filter_by(id=p2_id, arbre_id=arbre_courant().id).first_or_404()
 
     match_info = compare_persons(p1, p2)
     if not match_info:
@@ -2492,6 +2659,7 @@ def fusionner_doublon():
 
         fusion_hist = FusionHistorique(
             user_id=current_user.id,
+            arbre_id=arbre_courant().id,
             keep_personne_id=keep_p.id,
             keep_nom=f"{keep_p.prenom} {keep_p.nom}",
             remove_nom=f"{remove_p.prenom} {remove_p.nom}",
@@ -2547,14 +2715,14 @@ def fusionner_doublon():
 @app.route('/fusions-recentes')
 @login_required
 def fusions_recentes():
-    fusions = FusionHistorique.query.filter_by(user_id=current_user.id).order_by(FusionHistorique.created_at.desc()).all()
+    fusions = FusionHistorique.query.filter_by(arbre_id=arbre_courant().id).order_by(FusionHistorique.created_at.desc()).all()
     return render_template('fusions_recentes.html', fusions=fusions)
 
 
 @app.route('/fusion/<int:id>/annuler', methods=['POST'])
 @login_required
 def annuler_fusion(id):
-    fusion = FusionHistorique.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    fusion = FusionHistorique.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
 
     if fusion.statut == 'annulee':
         flash("Cette fusion a déjà été annulée.", "info")
@@ -2593,7 +2761,7 @@ def annuler_fusion(id):
         db.session.flush()
 
         # Rétablir les valeurs de keep_p
-        keep_p = Personne.query.filter_by(id=keep_data['id'], user_id=current_user.id).first()
+        keep_p = Personne.query.filter_by(id=keep_data['id'], arbre_id=arbre_courant().id).first()
         if keep_p:
             for f in fields_to_copy:
                 if f in keep_data:
@@ -2603,13 +2771,13 @@ def annuler_fusion(id):
 
         # Rétablir les sources rattachées à remove_p
         for s_id in snapshot.get('transferred_source_ids', []):
-            source = Source.query.filter_by(id=s_id, user_id=current_user.id).first()
+            source = Source.query.filter_by(id=s_id, arbre_id=arbre_courant().id).first()
             if source:
                 source.personne_id = restored_p.id
 
         # Rétablir les unions de remove_p
         for u_info in snapshot.get('unions_remove', []):
-            u = Union.query.filter_by(id=u_info['id'], user_id=current_user.id).first()
+            u = Union.query.filter_by(id=u_info['id'], arbre_id=arbre_courant().id).first()
             if u:
                 if u_info['role'] == 'conjoint1':
                     u.conjoint1_id = restored_p.id
@@ -2660,7 +2828,8 @@ def recherche_publique():
     results = []
 
     if search_performed:
-        query = Personne.query.join(User, Personne.user_id == User.id)\
+        query = Personne.query.join(Arbre, Personne.arbre_id == Arbre.id)\
+            .join(User, Arbre.proprietaire_id == User.id)\
             .filter(User.partage_correspondances == True)\
             .filter((User.arbre_tout_prive == False) | (User.arbre_tout_prive.is_(None)))\
             .filter(Personne.confidentialite.in_(['publique', 'public']))
@@ -2704,7 +2873,7 @@ def arbre_public_vue(id=None):
     personne = Personne.query.get(personne_id)
 
     # Sécurité stricte : Vérifier que le propriétaire de l'arbre autorise le partage public et n'a pas rendu tout son arbre privé
-    if not personne or not personne.user or not personne.user.partage_correspondances or getattr(personne.user, 'arbre_tout_prive', False):
+    if not personne or not personne.arbre or not personne.arbre.proprietaire.partage_correspondances or getattr(personne.arbre.proprietaire, 'arbre_tout_prive', False):
         flash("Cet arbre est privé ou le propriétaire n'a pas activé le partage public.", "danger")
         return redirect(url_for('recherche_publique'))
 
@@ -2715,7 +2884,7 @@ def arbre_public_vue(id=None):
 
     # Récupérer uniquement les personnes non anonymisées pour le sélecteur de racine
     candidate_personnes = Personne.query.filter_by(
-        user_id=personne.user_id
+        arbre_id=personne.arbre_id
     ).order_by(Personne.nom, Personne.prenom).all()
 
     toutes_personnes = [p for p in candidate_personnes if not should_anonymize_person_for_public(p)]
@@ -2725,7 +2894,7 @@ def arbre_public_vue(id=None):
     return render_template(
         'arbre_public.html',
         personne=personne,
-        owner=personne.user,
+        owner=personne.arbre.proprietaire,
         toutes_personnes=toutes_personnes,
         gen_haut=gen_haut,
         gen_bas=gen_bas,
@@ -2745,7 +2914,7 @@ def api_arbre_public_data():
     personne = Personne.query.get(personne_id)
 
     # Sécurité stricte : rejet si l'arbre n'est pas partagé publiquement ou rendu totalement privé
-    if not personne or not personne.user or not personne.user.partage_correspondances or getattr(personne.user, 'arbre_tout_prive', False):
+    if not personne or not personne.arbre or not personne.arbre.proprietaire.partage_correspondances or getattr(personne.arbre.proprietaire, 'arbre_tout_prive', False):
         return jsonify({'error': 'Cet arbre est privé ou n\'a pas été partagé publiquement.', 'tree_persons': []}), 403
 
     gen_haut = max(1, min(4, gen_haut))
@@ -2763,8 +2932,8 @@ def api_arbre_public_data():
             'ne_accord': '' if is_target_anon else personne.ne_accord
         },
         'owner': {
-            'id': personne.user.id,
-            'nom_affichage': personne.user.nom_affichage
+            'id': personne.arbre.proprietaire.id,
+            'nom_affichage': personne.arbre.proprietaire.nom_affichage
         },
         'gen_haut': gen_haut,
         'gen_bas': gen_bas,
@@ -2784,10 +2953,11 @@ def api_arbre_data():
     if current_user.is_admin and user_id:
         target_user_id = user_id
 
+    arbre_id = arbre_id_pour_user_id(target_user_id)
     if personne_id:
-        personne = Personne.query.filter_by(id=personne_id, user_id=target_user_id).first()
+        personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_id).first()
     else:
-        personne = Personne.query.filter_by(user_id=target_user_id).first()
+        personne = Personne.query.filter_by(arbre_id=arbre_id).first()
 
     if not personne:
         return jsonify({'error': 'Personne introuvable', 'tree_persons': []}), 404
@@ -2820,12 +2990,12 @@ def arbre_vue(id=None):
             if personne and personne.user_id != current_user.id:
                 return redirect(url_for('admin_user_tree', user_id=personne.user_id, id=personne.id))
         else:
-            personne = Personne.query.filter_by(id=personne_id, user_id=current_user.id).first()
+            personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_courant().id).first()
     else:
-        personne = Personne.query.filter_by(user_id=current_user.id).first()
+        personne = Personne.query.filter_by(arbre_id=arbre_courant().id).first()
 
     if not personne:
-        toutes_personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
+        toutes_personnes = Personne.query.filter_by(arbre_id=arbre_courant().id).order_by(Personne.nom, Personne.prenom).all()
         return render_template('index.html', toutes_personnes=toutes_personnes)
 
     gen_haut = request.args.get('gen_haut', 2, type=int)
@@ -2834,7 +3004,7 @@ def arbre_vue(id=None):
     gen_bas = max(1, min(4, gen_bas))
 
     tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
-    toutes_personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
+    toutes_personnes = Personne.query.filter_by(arbre_id=arbre_courant().id).order_by(Personne.nom, Personne.prenom).all()
 
     return render_template(
         'arbre.html',
@@ -2848,7 +3018,7 @@ def arbre_vue(id=None):
 @app.route('/personnes')
 @login_required
 def liste_personnes():
-    personnes = Personne.query.filter_by(user_id=current_user.id).order_by(Personne.nom, Personne.prenom).all()
+    personnes = Personne.query.filter_by(arbre_id=arbre_courant().id).order_by(Personne.nom, Personne.prenom).all()
     return render_template('personnes.html', personnes=personnes)
 
 @app.route('/mon-arbre/recherche')
@@ -2860,7 +3030,7 @@ def recherche_mon_arbre():
     sexe = request.args.get('sexe', '')
     avec_source = request.args.get('avec_source') == '1'
 
-    query = Personne.query.filter_by(user_id=current_user.id)
+    query = Personne.query.filter_by(arbre_id=arbre_courant().id)
     if statut == 'décédé':
         query = query.filter(Personne.statut_vital.in_(['décédé', 'decede']))
     elif statut == 'inconnu':
@@ -2896,13 +3066,13 @@ def fiche_personne(id):
         if personne.user_id != current_user.id:
             return redirect(url_for('admin_user_personne_detail', user_id=personne.user_id, personne_id=personne.id))
         return render_template('personne.html', personne=personne)
-    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
     return render_template('personne.html', personne=personne)
 
 @app.route('/personne/<int:id>/parents', methods=['GET', 'POST'])
 @login_required
 def definir_parents(id):
-    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
 
     if request.method == 'POST':
         action = request.form.get('action')
@@ -2916,7 +3086,7 @@ def definir_parents(id):
         elif action == 'rattacher_union':
             union_id = request.form.get('union_id', type=int)
             if union_id:
-                u = Union.query.filter_by(id=union_id, user_id=current_user.id).first()
+                u = Union.query.filter_by(id=union_id, arbre_id=arbre_courant().id).first()
                 if u:
                     personne.union_parentale_id = u.id
                     db.session.commit()
@@ -2932,7 +3102,11 @@ def definir_parents(id):
             if not pere_id and not mere_id:
                 flash("Veuillez sélectionner au moins un parent (père et/ou mère).", "danger")
             else:
-                existing_union = get_or_create_union(pere_id, mere_id, type_u, user_id=current_user.id)
+                arbre_id = arbre_courant().id
+                parents_ids = [parent_id for parent_id in (pere_id, mere_id) if parent_id]
+                if Personne.query.filter(Personne.id.in_(parents_ids), Personne.arbre_id == arbre_id).count() != len(set(parents_ids)):
+                    abort(404)
+                existing_union = get_or_create_union(pere_id, mere_id, type_u, user_id=current_user.id, arbre_id=arbre_id)
                 personne.union_parentale_id = existing_union.id
                 db.session.commit()
                 flash(f"Union parentale enregistrée. {personne.prenom} {personne.nom} y a été rattaché(e).", "success")
@@ -2991,8 +3165,8 @@ def definir_parents(id):
                 flash(f"Profil(s) créé(s) ({' et '.join(noms_crees)}) et rattaché(s) comme parents de {personne.prenom} {personne.nom}.", "success")
                 return redirect(url_for('fiche_personne', id=id))
 
-    toutes_unions = Union.query.filter_by(user_id=current_user.id).all()
-    toutes_personnes = Personne.query.filter(Personne.user_id == current_user.id, Personne.id != id).order_by(Personne.nom, Personne.prenom).all()
+    toutes_unions = Union.query.filter_by(arbre_id=arbre_courant().id).all()
+    toutes_personnes = Personne.query.filter(Personne.arbre_id == arbre_courant().id, Personne.id != id).order_by(Personne.nom, Personne.prenom).all()
 
     return render_template(
         'parents_form.html',
@@ -3054,9 +3228,10 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False):
     lines.append("0 @U1@ SUBM")
     lines.append("1 NAME Famiya")
 
-    personnes = Personne.query.filter_by(user_id=user_id).order_by(Personne.id).all()
-    unions = Union.query.filter_by(user_id=user_id).order_by(Union.id).all()
-    sources = Source.query.filter_by(user_id=user_id).order_by(Source.id).all()
+    arbre_id = arbre_id_pour_user_id(user_id)
+    personnes = Personne.query.filter_by(arbre_id=arbre_id).order_by(Personne.id).all()
+    unions = Union.query.filter_by(arbre_id=arbre_id).order_by(Union.id).all()
+    sources = Source.query.filter_by(arbre_id=arbre_id).order_by(Source.id).all()
 
     fam_dict = {}
     fam_counter = 1
@@ -3251,7 +3426,7 @@ def exporter_gedcom():
 @admin_required
 def vider_mon_arbre():
     try:
-        user_sources = Source.query.filter_by(user_id=current_user.id).all()
+        user_sources = Source.query.filter_by(arbre_id=arbre_courant().id).all()
         for src in user_sources:
             for doc in src.documents:
                 fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
@@ -3261,12 +3436,12 @@ def vider_mon_arbre():
                     except Exception:
                         pass
 
-        CorrespondanceStatut.query.filter_by(user_id=current_user.id).delete()
+        CorrespondanceStatut.query.filter_by(arbre_id=arbre_courant().id).delete()
         ValeurRejetee.query.filter_by(user_id=current_user.id).delete()
-        Document.query.filter_by(user_id=current_user.id).delete()
-        Source.query.filter_by(user_id=current_user.id).delete()
-        Union.query.filter_by(user_id=current_user.id).delete()
-        Personne.query.filter_by(user_id=current_user.id).delete()
+        Document.query.filter_by(arbre_id=arbre_courant().id).delete()
+        Source.query.filter_by(arbre_id=arbre_courant().id).delete()
+        Union.query.filter_by(arbre_id=arbre_courant().id).delete()
+        Personne.query.filter_by(arbre_id=arbre_courant().id).delete()
         db.session.commit()
 
         flash("🗑️ Votre arbre généalogique personnel a été réinitialisé avec succès.", "success")
@@ -3321,7 +3496,7 @@ def ajouter_personne():
 @app.route('/personne/<int:id>/modifier', methods=['GET', 'POST'])
 @login_required
 def modifier_personne(id):
-    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
     form = PersonneForm(obj=personne)
 
     if form.validate_on_submit():
@@ -3364,7 +3539,7 @@ def modifier_personne(id):
 @app.route('/personne/<int:id>/supprimer', methods=['POST'])
 @login_required
 def supprimer_personne(id):
-    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
     db.session.delete(personne)
     db.session.commit()
     return redirect(url_for('liste_personnes'))
@@ -3373,7 +3548,7 @@ def supprimer_personne(id):
 @app.route('/personne/<int:id>/union/ajouter', methods=['GET', 'POST'])
 @login_required
 def ajouter_union(id):
-    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
     form = UnionForm()
     form.conjoint_id.choices = get_person_choices(exclude_id=id, user_id=current_user.id)
 
@@ -3386,7 +3561,8 @@ def ajouter_union(id):
             type_union=form.type_union.data,
             date_union=form.date_union.data,
             lieu_union=form.lieu_union.data,
-            user_id=current_user.id
+            user_id=current_user.id,
+            arbre_id=arbre_courant().id
         )
         if form.notes.data:
             union.notes = form.notes.data
@@ -3399,7 +3575,7 @@ def ajouter_union(id):
 @app.route('/union/<int:union_id>/supprimer', methods=['POST'])
 @login_required
 def supprimer_union(union_id):
-    union = Union.query.filter_by(id=union_id, user_id=current_user.id).first_or_404()
+    union = Union.query.filter_by(id=union_id, arbre_id=arbre_courant().id).first_or_404()
     redirect_id = request.args.get('redirect_personne_id')
     db.session.delete(union)
     db.session.commit()
@@ -3412,12 +3588,13 @@ def supprimer_union(union_id):
 @app.route('/personne/<int:id>/source/ajouter', methods=['GET', 'POST'])
 @login_required
 def ajouter_source(id):
-    personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
     form = SourceForm()
 
     if form.validate_on_submit():
         source = Source(
             user_id=current_user.id,
+            arbre_id=arbre_courant().id,
             personne_id=personne.id,
             titre=form.titre.data,
             type_source=form.type_source.data,
@@ -3436,7 +3613,7 @@ def ajouter_source(id):
 @app.route('/source/<int:source_id>/supprimer', methods=['POST'])
 @login_required
 def supprimer_source(source_id):
-    source = Source.query.filter_by(id=source_id, user_id=current_user.id).first_or_404()
+    source = Source.query.filter_by(id=source_id, arbre_id=arbre_courant().id).first_or_404()
     personne_id = source.personne_id
     db.session.delete(source)
     db.session.commit()
@@ -3446,7 +3623,7 @@ def supprimer_source(source_id):
 @app.route('/source/<int:id>/document/ajouter', methods=['GET', 'POST'])
 @login_required
 def ajouter_document(id):
-    source = Source.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+    source = Source.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
     form = DocumentForm()
 
     if form.validate_on_submit():
@@ -3460,6 +3637,7 @@ def ajouter_document(id):
 
         doc = Document(
             user_id=current_user.id,
+            arbre_id=arbre_courant().id,
             source_id=source.id,
             nom_fichier=unique_name,
             nom_original=nom_original,
@@ -3476,7 +3654,7 @@ def ajouter_document(id):
 @app.route('/document/<int:doc_id>/supprimer', methods=['POST'])
 @login_required
 def supprimer_document(doc_id):
-    doc = Document.query.filter_by(id=doc_id, user_id=current_user.id).first_or_404()
+    doc = Document.query.filter_by(id=doc_id, arbre_id=arbre_courant().id).first_or_404()
     personne_id = doc.source.personne_id
 
     filepath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)

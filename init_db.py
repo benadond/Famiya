@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from app import app, db, User, Personne, Union, Source, creer_admin_par_defaut, creer_demo_par_defaut
+from app import app, db, User, Personne, Union, Source, creer_admin_par_defaut, creer_arbre_par_defaut, creer_demo_par_defaut
 
 
 def creer_comptes_test():
@@ -23,6 +23,8 @@ def creer_comptes_test():
         )
         cousin.set_password("cousin1234")
         db.session.add(cousin)
+        db.session.flush()
+        creer_arbre_par_defaut(cousin)
         db.session.commit()
 
         # Grands-parents
@@ -203,6 +205,8 @@ def creer_comptes_test():
         )
         voisin.set_password("voisin1234")
         db.session.add(voisin)
+        db.session.flush()
+        creer_arbre_par_defaut(voisin)
         db.session.commit()
 
         v_pere = Personne(
@@ -378,6 +382,8 @@ def creer_comptes_test():
         )
         prive.set_password("prive1234")
         db.session.add(prive)
+        db.session.flush()
+        creer_arbre_par_defaut(prive)
         db.session.commit()
 
         p_p0_pere = Personne(
@@ -534,6 +540,8 @@ def creer_comptes_test():
         )
         etranger.set_password("etranger1234")
         db.session.add(etranger)
+        db.session.flush()
+        creer_arbre_par_defaut(etranger)
         db.session.commit()
 
         e_p0_pere = Personne(
