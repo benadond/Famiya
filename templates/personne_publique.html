@@ -77,6 +77,40 @@
             {% endif %}
         </div>
 
+        {% if visible(personne) %}
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <h2>Sources & Justificatifs</h2>
+            {% if personne.sources %}
+                <ul>
+                    {% for s in personne.sources %}
+                        <li style="margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px dashed rgba(255, 255, 255, 0.15);">
+                            <div>
+                                <strong>📜 {{ s.titre }}</strong>
+                                {% if s.type_source %}
+                                    <span class="badge badge-publique" style="font-size: 0.7rem; margin-left: 0.5rem;">{{ s.type_source }}</span>
+                                {% endif %}
+                                {% if s.reference %}
+                                    <br>
+                                    <span class="text-muted" style="margin-left: 0.5rem;">🔗 Ref/Cote : {{ s.reference }}</span>
+                                {% endif %}
+                                {% if s.date_consultation %}
+                                    <br>
+                                    <span class="text-muted" style="margin-left: 0.5rem;">🗓️ Consulté le : {{ s.date_consultation }}</span>
+                                {% endif %}
+                                {% if s.notes %}
+                                    <br>
+                                    <span class="text-muted" style="margin-left: 0.5rem;">📝 {{ s.notes }}</span>
+                                {% endif %}
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="text-muted">Aucune source rattachée pour le moment.</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
         <div style="margin-top: 2rem;">
             <a href="{{ url_for('arbre_public_vue', id=personne.id) }}" class="btn-link">← Retour à l'arbre</a>
         </div>

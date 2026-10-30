@@ -2037,7 +2037,12 @@ def arbre_vue(id=None):
     personne_id = id or request.args.get('id', type=int)
 
     if personne_id:
-        personne = Personne.query.filter_by(id=personne_id, user_id=current_user.id).first()
+        if current_user.is_admin:
+            personne = Personne.query.get(personne_id)
+            if personne and personne.user_id != current_user.id:
+                return redirect(url_for('admin_user_tree', user_id=personne.user_id, id=personne.id))
+        else:
+            personne = Personne.query.filter_by(id=personne_id, user_id=current_user.id).first()
     else:
         personne = Personne.query.filter_by(user_id=current_user.id).first()
 
@@ -2108,6 +2113,11 @@ def recherche_mon_arbre():
 @app.route('/personne/<int:id>')
 @login_required
 def fiche_personne(id):
+    if current_user.is_admin:
+        personne = Personne.query.get_or_404(id)
+        if personne.user_id != current_user.id:
+            return redirect(url_for('admin_user_personne_detail', user_id=personne.user_id, personne_id=personne.id))
+        return render_template('personne.html', personne=personne)
     personne = Personne.query.filter_by(id=id, user_id=current_user.id).first_or_404()
     return render_template('personne.html', personne=personne)
 

@@ -61,9 +61,11 @@
         <div class="card-details" style="margin-top: 1.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
                 <h2 style="margin-bottom: 0; border: none; padding: 0;">Parents (Union parentale)</h2>
+                {% if not admin_view_user %}
                 <a href="/personne/{{ personne.id }}/parents" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">
                     👨‍👩‍👧 Définir / modifier les parents
                 </a>
+                {% endif %}
             </div>
             <ul>
                 <li>
@@ -75,17 +77,19 @@
                     {% endif %}
                 </li>
                 <li>
-                    <strong>Père :</strong> 
+                    <strong>Père :</strong>
                     {% if personne.pere %}
-                        <a href="/personne/{{ personne.pere.id }}" class="btn-link">{{ personne.pere.prenom }} {{ personne.pere.nom }} {% if personne.pere.nom_jeune_fille %}({{ personne.pere.ne_accord }} {{ personne.pere.nom_jeune_fille }}){% endif %}</a>
+                        {% set pere_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=personne.pere.id) if admin_view_user else url_for('fiche_personne', id=personne.pere.id) %}
+                        <a href="{{ pere_link }}" class="btn-link">{{ personne.pere.prenom }} {{ personne.pere.nom }} {% if personne.pere.nom_jeune_fille %}({{ personne.pere.ne_accord }} {{ personne.pere.nom_jeune_fille }}){% endif %}</a>
                     {% else %}
                         <span class="text-muted">Non renseigné</span>
                     {% endif %}
                 </li>
                 <li>
-                    <strong>Mère :</strong> 
+                    <strong>Mère :</strong>
                     {% if personne.mere %}
-                        <a href="/personne/{{ personne.mere.id }}" class="btn-link">{{ personne.mere.prenom }} {{ personne.mere.nom }} {% if personne.mere.nom_jeune_fille %}({{ personne.mere.ne_accord }} {{ personne.mere.nom_jeune_fille }}){% endif %}</a>
+                        {% set mere_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=personne.mere.id) if admin_view_user else url_for('fiche_personne', id=personne.mere.id) %}
+                        <a href="{{ mere_link }}" class="btn-link">{{ personne.mere.prenom }} {{ personne.mere.nom }} {% if personne.mere.nom_jeune_fille %}({{ personne.mere.ne_accord }} {{ personne.mere.nom_jeune_fille }}){% endif %}</a>
                     {% else %}
                         <span class="text-muted">Non renseignée</span>
                     {% endif %}
@@ -97,7 +101,9 @@
         <div class="card-details" style="margin-top: 1.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
                 <h2 style="margin-bottom: 0; border: none; padding: 0;">Unions / Conjoints</h2>
+                {% if not admin_view_user %}
                 <a href="/personne/{{ personne.id }}/union/ajouter" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">+ Ajouter une union</a>
+                {% endif %}
             </div>
             {% if personne.unions %}
                 <div class="inline-list">
@@ -105,17 +111,20 @@
                         {% set conjoint = u.autre_conjoint(personne.id) %}
                         <span class="inline-item">
                             {% if conjoint %}
-                                <a href="/personne/{{ conjoint.id }}" class="btn-link">{{ conjoint.prenom }} {{ conjoint.nom }}</a>
+                                {% set c_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=conjoint.id) if admin_view_user else url_for('fiche_personne', id=conjoint.id) %}
+                                <a href="{{ c_link }}" class="btn-link">{{ conjoint.prenom }} {{ conjoint.nom }}</a>
                             {% else %}
                                 <span class="text-muted">inconnu(e)</span>
                             {% endif %}
                             <span class="text-muted" style="font-size: 0.82rem;">
                                 ({{ u.type_union or 'union' }}{% if u.date_union %}, {{ u.date_union }}{% endif %}{% if u.lieu_union %}, {{ u.lieu_union }}{% endif %})
                             </span>
+                            {% if not admin_view_user %}
                             <form method="POST" action="/union/{{ u.id }}/supprimer?redirect_personne_id={{ personne.id }}" style="display: inline;" onsubmit="return confirm('Supprimer cette union ?');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn-inline-delete" title="Supprimer cette union">✕</button>
                             </form>
+                            {% endif %}
                             {% if not loop.last %}<span class="inline-sep">,</span>{% endif %}
                         </span>
                     {% endfor %}
@@ -133,7 +142,8 @@
                 <div class="inline-list">
                     {% for enfant in personne.enfants %}
                         <span class="inline-item{% if loop.index > max_visible %} enfant-cache{% endif %}">
-                            <a href="/personne/{{ enfant.id }}" class="btn-link">{{ enfant.prenom }} {{ enfant.nom }}</a>
+                            {% set e_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=enfant.id) if admin_view_user else url_for('fiche_personne', id=enfant.id) %}
+                            <a href="{{ e_link }}" class="btn-link">{{ enfant.prenom }} {{ enfant.nom }}</a>
                             {% if enfant.date_naissance %}<span class="text-muted" style="font-size: 0.82rem;">({{ enfant.date_naissance }})</span>{% endif %}
                             {# virgule sauf après le dernier visible ou le dernier total #}
                             {% if loop.index < personne.enfants | length %}<span class="inline-sep{% if loop.index >= max_visible %} enfant-cache{% endif %}">,</span>{% endif %}
@@ -154,7 +164,9 @@
         <div class="card-details" style="margin-top: 1.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
                 <h2 style="margin-bottom: 0; border: none; padding: 0;">Sources & Justificatifs</h2>
+                {% if not admin_view_user %}
                 <a href="/personne/{{ personne.id }}/source/ajouter" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.4rem 0.8rem;">+ Ajouter une source</a>
+                {% endif %}
             </div>
             {% if personne.sources %}
                 <ul>
@@ -162,7 +174,7 @@
                         <li style="margin-bottom: 1.25rem; padding-bottom: 1rem; border-bottom: 1px dashed rgba(255, 255, 255, 0.15);">
                             <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                                 <div>
-                                    <strong>📜 {{ s.titre }}</strong> 
+                                    <strong>📜 {{ s.titre }}</strong>
                                     <span class="badge badge-publique" style="font-size: 0.7rem; margin-left: 0.5rem;">{{ s.type_source }}</span>
                                     {% if s.reference %}
                                         <br>
@@ -180,17 +192,21 @@
                                         👤 Ajoutée par <strong>{{ s.user.nom_affichage if s.user else 'Inconnu' }}</strong>{% if s.created_at %} le {{ s.created_at.strftime('%d/%m/%Y') }}{% endif %}
                                     </div>
                                 </div>
+                                {% if not admin_view_user %}
                                 <form method="POST" action="/source/{{ s.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette source ?');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-danger" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;">Supprimer la source</button>
                                 </form>
+                                {% endif %}
                             </div>
 
                             <!-- Liste des documents rattachés à cette source -->
                             <div style="margin-top: 0.75rem; padding-left: 1rem; border-left: 2px solid rgba(56, 189, 248, 0.3);">
                                 <div style="display: flex; justify-content: space-between; align-items: center;">
                                     <span style="font-size: 0.85rem; font-weight: 600; color: #94a3b8;">📎 Documents joints ({{ s.documents | length }}) :</span>
+                                    {% if not admin_view_user %}
                                     <a href="/source/{{ s.id }}/document/ajouter" class="btn-link" style="font-size: 0.8rem;">+ Joindre un fichier</a>
+                                    {% endif %}
                                 </div>
 
                                 {% if s.documents %}
@@ -212,10 +228,12 @@
                                                     {% endif %}
                                                     <span class="text-muted" style="font-size: 0.75rem; display: block; margin-top: 0.2rem;">Ajouté le {{ doc.date_upload }}</span>
                                                 </div>
+                                                {% if not admin_view_user %}
                                                 <form method="POST" action="/document/{{ doc.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer ce document ?');">
                                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                                     <button type="submit" class="btn btn-danger" style="font-size: 0.7rem; padding: 0.2rem 0.4rem;">Supprimer</button>
                                                 </form>
+                                                {% endif %}
                                             </li>
                                         {% endfor %}
                                     </ul>
@@ -232,7 +250,8 @@
         </div>
 
         <div style="margin-top: 2rem; display: flex; gap: 1rem;">
-            <a href="/personnes" class="btn-link">← Retour à la liste des personnes</a>
+            {% set return_link = url_for('admin_user_personnes', user_id=admin_view_user.id) if admin_view_user else '/personnes' %}
+            <a href="{{ return_link }}" class="btn-link">← Retour à la liste des personnes</a>
         </div>
     </div>
 

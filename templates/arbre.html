@@ -719,7 +719,7 @@
                     </div>
 
                     <div class="drawer-actions">
-                        <a id="drawer-btn-modify" href="#" class="btn btn-primary" style="text-align: center; justify-content: center; font-size: 0.875rem;">
+                        <a id="drawer-btn-modify" href="#" class="btn btn-primary" style="text-align: center; justify-content: center; font-size: 0.875rem;{% if admin_view_user %} display: none;{% endif %}">
                             ✏️ Modifier la fiche complète
                         </a>
                         <a id="drawer-btn-view" href="#" class="btn btn-secondary" style="text-align: center; justify-content: center; font-size: 0.875rem;">
@@ -738,6 +738,7 @@
 
     <script type="text/javascript">
         var currentTargetId = {{ personne.id }};
+        var adminUserId = {{ admin_view_user.id if admin_view_user else 'null' }};
         var genHaut = {{ gen_haut }};
         var genBas = {{ gen_bas }};
         var isFetchingTree = false;
@@ -1135,8 +1136,17 @@
                 }
             }
 
-            if (btnModify) btnModify.href = "/personne/" + p.id + "/modifier";
-            if (btnView) btnView.href = "/personne/" + p.id;
+            if (btnView) {
+                btnView.href = adminUserId ? ("/admin/user/" + adminUserId + "/personne/" + p.id) : ("/personne/" + p.id);
+            }
+            if (btnModify) {
+                if (adminUserId) {
+                    btnModify.style.display = "none";
+                } else {
+                    btnModify.style.display = "";
+                    btnModify.href = "/personne/" + p.id + "/modifier";
+                }
+            }
             
             if (btnRecenter) {
                 btnRecenter.onclick = function() {
