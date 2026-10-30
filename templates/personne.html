@@ -49,6 +49,11 @@
                     <li><strong>Décès :</strong> {{ personne.date_deces or '-' }} {% if personne.lieu_deces %}à {{ personne.lieu_deces }}{% endif %}</li>
                     <li><strong>Notes :</strong> {{ personne.notes or '-' }}</li>
                 </ul>
+                {% if personne.modifie_par or personne.date_modification %}
+                    <p class="text-muted" style="margin-top: 0.75rem; font-size: 0.8rem; font-style: italic;">
+                        🕒 Dernière modif{% if personne.modifie_par %} par {{ personne.modifie_par.nom_affichage }}{% endif %}{% if personne.date_modification %} le {{ personne.date_modification.strftime('%d/%m/%Y') }}{% endif %}
+                    </p>
+                {% endif %}
             </div>
         </div>
 
@@ -171,6 +176,9 @@
                                         <br>
                                         <span class="text-muted" style="margin-left: 0.5rem;">📝 {{ s.notes }}</span>
                                     {% endif %}
+                                    <div class="text-muted" style="margin-left: 0.5rem; font-size: 0.8rem; margin-top: 0.35rem; color: #94a3b8;">
+                                        👤 Ajoutée par <strong>{{ s.user.nom_affichage if s.user else 'Inconnu' }}</strong>{% if s.created_at %} le {{ s.created_at.strftime('%d/%m/%Y') }}{% endif %}
+                                    </div>
                                 </div>
                                 <form method="POST" action="/source/{{ s.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette source ?');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

@@ -75,7 +75,7 @@ class User(db.Model, UserMixin):
     def mode_confidentialite_effective(self):
         return self.confidentialite_arbre_effective
 
-    personnes = db.relationship('Personne', back_populates='user', lazy=True, cascade='all, delete-orphan')
+    personnes = db.relationship('Personne', back_populates='user', lazy=True, cascade='all, delete-orphan', foreign_keys='Personne.user_id')
     unions = db.relationship('Union', back_populates='user', lazy=True, cascade='all, delete-orphan')
     sources = db.relationship('Source', back_populates='user', lazy=True, cascade='all, delete-orphan')
     documents = db.relationship('Document', back_populates='user', lazy=True, cascade='all, delete-orphan')
@@ -95,7 +95,11 @@ class Personne(db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
-    user = db.relationship('User', back_populates='personnes')
+    user = db.relationship('User', back_populates='personnes', foreign_keys=[user_id])
+
+    modifie_par_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
+    modifie_par = db.relationship('User', foreign_keys=[modifie_par_id])
+    date_modification = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     nom = db.Column(db.String(100), nullable=False)
     prenom = db.Column(db.String(100), nullable=False)
@@ -377,8 +381,13 @@ class Source(db.Model):
     reference = db.Column(db.String(255), nullable=True)
     date_consultation = db.Column(db.String(100), nullable=True)
     notes = db.Column(db.Text, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     personne = db.relationship('Personne', backref=db.backref('sources', cascade='all, delete-orphan', lazy=True))
+
+    @property
+    def created_by(self):
+        return self.user
 
     def __repr__(self):
         return f'<Source {self.titre}>'
@@ -444,6 +453,42 @@ with app.app_context():
     except Exception:
         db.session.rollback()
 
+    try:
+        db.session.execute(text("ALTER TABLE source ADD COLUMN created_at DATETIME"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE personne ADD COLUMN modifie_par_id INTEGER REFERENCES user(id)"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE personne ADD COLUMN date_modification DATETIME"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("UPDATE source SET created_at = CURRENT_TIMESTAMP WHERE created_at IS NULL"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("UPDATE personne SET modifie_par_id = user_id WHERE modifie_par_id IS NULL"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
+    try:
+        db.session.execute(text("UPDATE personne SET date_modification = CURRENT_TIMESTAMP WHERE date_modification IS NULL"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+
 
 
 def creer_admin_par_defaut():
@@ -484,7 +529,9 @@ def creer_demo_par_defaut():
         lieu_naissance="Paris",
         date_deces="vers 1945",
         lieu_deces="Lyon",
-        notes="Grand-père passionné par le travail du bois."
+        notes="Grand-père passionné par le travail du bois.",
+        modifie_par_id=demo_user.id,
+        date_modification=datetime.utcnow()
     )
     p2 = Personne(
         user_id=demo_user.id,
@@ -500,7 +547,9 @@ def creer_demo_par_defaut():
         lieu_naissance="Bordeaux",
         date_deces="12 décembre 1960",
         lieu_deces="Paris",
-        notes="A vécu à Bordeaux puis Paris."
+        notes="A vécu à Bordeaux puis Paris.",
+        modifie_par_id=demo_user.id,
+        date_modification=datetime.utcnow()
     )
 
     db.session.add_all([p1, p2])
@@ -535,7 +584,9 @@ def creer_demo_par_defaut():
         date_deces="1985",
         lieu_deces="Nantes",
         notes="Fils aîné de Jean et Marie Louise.",
-        union_parentale_id=u1.id
+        union_parentale_id=u1.id,
+        modifie_par_id=demo_user.id,
+        date_modification=datetime.utcnow()
     )
 
     p4 = Personne(
@@ -553,7 +604,9 @@ def creer_demo_par_defaut():
         date_deces=None,
         lieu_deces=None,
         notes="Fille de Jean et Marie Louise.",
-        union_parentale_id=u1.id
+        union_parentale_id=u1.id,
+        modifie_par_id=demo_user.id,
+        date_modification=datetime.utcnow()
     )
 
     db.session.add_all([p3, p4])
@@ -567,7 +620,8 @@ def creer_demo_par_defaut():
         type_source="acte",
         reference="Archives de Paris - V4E 4512, acte n° 142",
         date_consultation="15/01/2026",
-        notes="Acte original conservé aux archives départementales."
+        notes="Acte original conservé aux archives départementales.",
+        created_at=datetime.utcnow()
     )
     db.session.add(s1)
     db.session.commit()
@@ -1573,6 +1627,8 @@ def copier_champ_correspondance():
         return redirect(url_for('correspondances'))
 
     setattr(my_person, field_name, new_value)
+    my_person.modifie_par_id = current_user.id
+    my_person.date_modification = datetime.utcnow()
     db.session.commit()
 
     field_label = ALLOWED_FIELDS[field_name]
@@ -1797,6 +1853,9 @@ def fusionner_doublon():
 
         # 4. Nettoyer les éventuelles unions en doublon créées après transfert
         cleanup_duplicate_unions()
+
+        keep_p.modifie_par_id = current_user.id
+        keep_p.date_modification = datetime.utcnow()
 
         # 5. Supprimer la personne doublon
         db.session.delete(remove_p)
@@ -2390,6 +2449,8 @@ def ajouter_personne():
 
         personne = Personne(
             user_id=current_user.id,
+            modifie_par_id=current_user.id,
+            date_modification=datetime.utcnow(),
             nom=form.nom.data,
             prenom=form.prenom.data,
             nom_jeune_fille=form.nom_jeune_fille.data,
@@ -2447,6 +2508,8 @@ def modifier_personne(id):
         personne.date_deces = form.date_deces.data
         personne.lieu_deces = form.lieu_deces.data
         personne.notes = form.notes.data
+        personne.modifie_par_id = current_user.id
+        personne.date_modification = datetime.utcnow()
         db.session.commit()
         return redirect(url_for('fiche_personne', id=personne.id))
 
@@ -2515,7 +2578,8 @@ def ajouter_source(id):
             type_source=form.type_source.data,
             reference=form.reference.data,
             date_consultation=form.date_consultation.data,
-            notes=form.notes.data
+            notes=form.notes.data,
+            created_at=datetime.utcnow()
         )
         db.session.add(source)
         db.session.commit()
