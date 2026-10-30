@@ -32,11 +32,21 @@ pip install -r requirements.txt
 ```
 
 ### 2. Initialiser la base de données
-Exécutez cette commande pour créer les tables et insérer 3 personnes d'exemple :
+(Optionnel) Cette étape n'est plus nécessaire : la base est créée au lancement. Cette commande réinitialise la base (admin + démo) et remet les tables et insérer 3 personnes d'exemple :
 ```bash
 python init_db.py
 ```
 *(Alternative possible via Flask CLI : `flask init-db`)*
+
+### Comptes par défaut
+Au démarrage de `app.py`, la base est créée automatiquement si elle est absente ou vide, avec ces deux comptes (le compte démo contient un petit arbre d'exemple) :
+
+| Compte | Email | Mot de passe | Rôle |
+|---|---|---|---|
+| Admin | `admin@famiya.fr` | `password` | Administrateur |
+| Démo | `demo@famiya.fr` | `demo1234` | Utilisateur standard |
+
+Pensez à changer le mot de passe admin en production.
 
 ### 3. Démarrer le serveur Flask
 ```bash
