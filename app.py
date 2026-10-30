@@ -2,6 +2,7 @@ import os
 import uuid
 import re
 import unicodedata
+import json
 from datetime import datetime
 from functools import wraps
 from difflib import SequenceMatcher
@@ -79,6 +80,7 @@ class User(db.Model, UserMixin):
     unions = db.relationship('Union', back_populates='user', lazy=True, cascade='all, delete-orphan')
     sources = db.relationship('Source', back_populates='user', lazy=True, cascade='all, delete-orphan')
     documents = db.relationship('Document', back_populates='user', lazy=True, cascade='all, delete-orphan')
+    fusions = db.relationship('FusionHistorique', back_populates='user', lazy=True, cascade='all, delete-orphan')
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -421,6 +423,78 @@ class Document(db.Model):
     def __repr__(self):
         return f'<Document {self.nom_original}>'
 
+
+# Modèle FusionHistorique
+class FusionHistorique(db.Model):
+    __tablename__ = 'fusion_historique'
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, default=1)
+    user = db.relationship('User', back_populates='fusions')
+
+    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+
+    keep_personne_id = db.Column(db.Integer, nullable=False)
+    keep_nom = db.Column(db.String(200), nullable=False)
+    remove_nom = db.Column(db.String(200), nullable=False)
+    score = db.Column(db.Integer, default=0)
+    confiance_code = db.Column(db.String(50), default='orange')
+
+    snapshot_json = db.Column(db.Text, nullable=False)
+    statut = db.Column(db.String(20), default='active', nullable=False)  # 'active' ou 'annulee'
+    date_annulation = db.Column(db.DateTime, nullable=True)
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        if self.statut is None:
+            self.statut = 'active'
+        if self.created_at is None:
+            self.created_at = datetime.utcnow()
+
+    @property
+    def est_annulable(self):
+        if (self.statut or 'active') != 'active':
+            return False
+        c_at = self.created_at or datetime.utcnow()
+        delta = datetime.utcnow() - c_at
+        return delta.days <= 30
+
+    @property
+    def jours_restants(self):
+        c_at = self.created_at or datetime.utcnow()
+        delta = datetime.utcnow() - c_at
+        return max(0, 30 - delta.days)
+
+    def __repr__(self):
+        return f'<FusionHistorique #{self.id} {self.keep_nom} + {self.remove_nom}>'
+
+
+def serialize_personne(p):
+    return {
+        'id': p.id,
+        'user_id': p.user_id,
+        'nom': p.nom,
+        'prenom': p.prenom,
+        'nom_jeune_fille': p.nom_jeune_fille,
+        'surnom': p.surnom,
+        'profession': p.profession,
+        'sexe': p.sexe,
+        'statut_vital': p.statut_vital,
+        'confidentialite': p.confidentialite,
+        'date_naissance': p.date_naissance,
+        'lieu_naissance': p.lieu_naissance,
+        'date_deces': p.date_deces,
+        'lieu_deces': p.lieu_deces,
+        'notes': p.notes,
+        'photo': p.photo,
+        'union_parentale_id': p.union_parentale_id,
+        'created_by_id': getattr(p, 'created_by_id', None),
+        'created_at': p.created_at.isoformat() if getattr(p, 'created_at', None) else None,
+        'modifie_par_id': p.modifie_par_id,
+        'date_modification': p.date_modification.isoformat() if getattr(p, 'date_modification', None) else None,
+    }
+
+
 with app.app_context():
     db.create_all()
     try:
@@ -514,7 +588,58 @@ def creer_demo_par_defaut():
     db.session.add(demo_user)
     db.session.commit()
 
-    # 1. Parents
+    # 1. Grands-parents (parents de Jean Martin)
+    p0_pere = Personne(
+        user_id=demo_user.id,
+        nom="Martin",
+        prenom="François",
+        nom_jeune_fille=None,
+        surnom=None,
+        profession="Charpentier",
+        sexe="M",
+        statut_vital="décédé",
+        confidentialite="publique",
+        date_naissance="1852",
+        lieu_naissance="Paris",
+        date_deces="1920",
+        lieu_deces="Paris",
+        notes="Arrière-grand-père, artisan parisien.",
+        modifie_par_id=demo_user.id,
+        date_modification=datetime.utcnow()
+    )
+    p0_mere = Personne(
+        user_id=demo_user.id,
+        nom="Martin",
+        prenom="Jeanne",
+        nom_jeune_fille="Leroy",
+        surnom=None,
+        profession="Lingère",
+        sexe="F",
+        statut_vital="décédé",
+        confidentialite="publique",
+        date_naissance="1855",
+        lieu_naissance="Paris",
+        date_deces="1925",
+        lieu_deces="Paris",
+        notes="Arrière-grand-mère.",
+        modifie_par_id=demo_user.id,
+        date_modification=datetime.utcnow()
+    )
+    db.session.add_all([p0_pere, p0_mere])
+    db.session.commit()
+
+    u0 = Union(
+        user_id=demo_user.id,
+        conjoint1_id=p0_pere.id,
+        conjoint2_id=p0_mere.id,
+        type_union="mariage",
+        date_union="1878",
+        lieu_union="Paris"
+    )
+    db.session.add(u0)
+    db.session.commit()
+
+    # 2. Parents
     p1 = Personne(
         user_id=demo_user.id,
         nom="Martin",
@@ -530,6 +655,7 @@ def creer_demo_par_defaut():
         date_deces="vers 1945",
         lieu_deces="Lyon",
         notes="Grand-père passionné par le travail du bois.",
+        union_parentale_id=u0.id,
         modifie_par_id=demo_user.id,
         date_modification=datetime.utcnow()
     )
@@ -612,7 +738,7 @@ def creer_demo_par_defaut():
     db.session.add_all([p3, p4])
     db.session.commit()
 
-    # 4. Source d'exemple pour Jean Martin
+    # 4. Sources d'exemple
     s1 = Source(
         user_id=demo_user.id,
         personne_id=p1.id,
@@ -623,7 +749,17 @@ def creer_demo_par_defaut():
         notes="Acte original conservé aux archives départementales.",
         created_at=datetime.utcnow()
     )
-    db.session.add(s1)
+    s2 = Source(
+        user_id=demo_user.id,
+        personne_id=p3.id,
+        titre="Recensement de la population de Nantes 1911",
+        type_source="recensement",
+        reference="Archives de Loire-Atlantique - 6M 214",
+        date_consultation="18/01/2026",
+        notes="Famille Martin domiciliée rue de la Fosse.",
+        created_at=datetime.utcnow()
+    )
+    db.session.add_all([s1, s2])
     db.session.commit()
 
 with app.app_context():
@@ -1337,13 +1473,15 @@ def profil():
 
 # --- MOTEUR DE DÉTECTION DES CORRESPONDANCES ENTRE ARBRES ---
 
+def strip_accents(s):
+    if not s:
+        return ""
+    return "".join(c for c in unicodedata.normalize('NFD', str(s)) if unicodedata.category(c) != 'Mn')
+
 def normalize_text(text):
     if not text:
         return ""
-    text = text.lower().strip()
-    text = unicodedata.normalize('NFD', text)
-    text = "".join(c for c in text if unicodedata.category(c) != 'Mn')
-    return text
+    return strip_accents(text).lower().strip()
 
 def text_similarity(str1, str2):
     n1 = normalize_text(str1)
@@ -1356,49 +1494,233 @@ def text_similarity(str1, str2):
         return 1.0
     return SequenceMatcher(None, n1, n2).ratio()
 
-def extract_year(date_str):
-    if not date_str:
+MONTHS_FR = {
+    'janvier': 1, 'fevrier': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6,
+    'juillet': 7, 'aout': 8, 'septembre': 9, 'octobre': 10, 'novembre': 11, 'decembre': 12,
+    'janv': 1, 'fevr': 2, 'avr': 4, 'juil': 7, 'sept': 9, 'oct': 10, 'nov': 11, 'dec': 12
+}
+
+def parse_fuzzy_date(d_str):
+    if not d_str:
         return None
-    m = re.search(r'\b(1\d{3}|20\d{2})\b', date_str)
-    return int(m.group(1)) if m else None
+    s = strip_accents(str(d_str)).lower().strip()
+    s = re.sub(r'\b(vers|environ|env|ca|circa|avant|apres|autour|de|le|du|en|approx|\?)\b', ' ', s)
+    s = s.replace('?', '').strip()
+
+    # 1. YYYY-MM-DD
+    m = re.search(r'\b(1\d{3}|20\d{2})[-/.](0?[1-9]|1[0-2])[-/.](0?[1-9]|[12]\d|3[01])\b', s)
+    if m:
+        return {'year': int(m.group(1)), 'month': int(m.group(2)), 'day': int(m.group(3)), 'precision': 'exact'}
+
+    # 2. DD/MM/YYYY
+    m = re.search(r'\b(0?[1-9]|[12]\d|3[01])[-/.](0?[1-9]|1[0-2])[-/.](1\d{3}|20\d{2})\b', s)
+    if m:
+        return {'year': int(m.group(3)), 'month': int(m.group(2)), 'day': int(m.group(1)), 'precision': 'exact'}
+
+    # 3. DD <mois> YYYY
+    m = re.search(r'\b(0?[1-9]|[12]\d|3[01])(?:er)?\s+([a-z]+)\s+(1\d{3}|20\d{2})\b', s)
+    if m and m.group(2) in MONTHS_FR:
+        return {'year': int(m.group(3)), 'month': MONTHS_FR[m.group(2)], 'day': int(m.group(1)), 'precision': 'exact'}
+
+    # 4. <mois> YYYY
+    m = re.search(r'\b([a-z]+)\s+(1\d{3}|20\d{2})\b', s)
+    if m and m.group(1) in MONTHS_FR:
+        return {'year': int(m.group(2)), 'month': MONTHS_FR[m.group(1)], 'day': None, 'precision': 'month'}
+
+    # 5. MM/YYYY
+    m = re.search(r'\b(0?[1-9]|1[0-2])[-/.](1\d{3}|20\d{2})\b', s)
+    if m:
+        return {'year': int(m.group(2)), 'month': int(m.group(1)), 'day': None, 'precision': 'month'}
+
+    # 6. YYYY
+    m = re.search(r'\b(1\d{3}|20\d{2})\b', s)
+    if m:
+        return {'year': int(m.group(1)), 'month': None, 'day': None, 'precision': 'year'}
+
+    return None
+
+def extract_year(date_str):
+    parsed = parse_fuzzy_date(date_str)
+    return parsed['year'] if parsed else None
 
 def dates_match(d1, d2):
     if not d1 and not d2:
-        return True, "non renseigné"
+        return True, "non renseigné", None
     if not d1 or not d2:
-        return False, "partiel"
-    y1 = extract_year(d1)
-    y2 = extract_year(d2)
-    if y1 and y2:
-        if abs(y1 - y2) <= 2:
-            return True, "concorde"
-        else:
-            return False, "diffère"
-    return (text_similarity(d1, d2) >= 0.7), "similaire"
+        return False, "partiel", ("other" if d2 else "my")
+    p1 = parse_fuzzy_date(d1)
+    p2 = parse_fuzzy_date(d2)
+    if not p1 or not p2:
+        if normalize_text(d1) == normalize_text(d2):
+            return True, "concorde", None
+        return False, "diffère", None
+
+    dy = abs(p1['year'] - p2['year'])
+    if dy == 0:
+        if p1['precision'] == 'exact' and p2['precision'] == 'exact':
+            if p1['month'] == p2['month'] and p1['day'] == p2['day']:
+                return True, "concorde", None
+            else:
+                return False, "diffère", None
+        if p1['month'] and p2['month']:
+            if p1['month'] == p2['month']:
+                plus_precis = 'my' if (p1['day'] and not p2['day']) else ('other' if (p2['day'] and not p1['day']) else None)
+                return True, "concorde", plus_precis
+            else:
+                return False, "diffère", None
+        plus_precis = 'my' if (p1['precision'] != 'year' and p2['precision'] == 'year') else ('other' if (p2['precision'] != 'year' and p1['precision'] == 'year') else None)
+        return True, "concorde", plus_precis
+    elif dy in (1, 2):
+        return True, "proche", None
+    else:
+        return False, "diffère", None
+
+def normalize_place(p):
+    if not p:
+        return ""
+    p = re.sub(r'\(.*?\)', '', str(p))
+    p = p.split(',')[0].split(';')[0]
+    p = re.sub(r'\b\d+(?:er|e|eme|ème)?\b', '', p, flags=re.IGNORECASE)
+    p = strip_accents(p).lower().strip()
+    p = re.sub(r'[^\w\s-]', ' ', p)
+    return ' '.join(p.split())
+
+def places_match(l1, l2):
+    if not l1 and not l2:
+        return True, "non renseigné", None
+    if not l1 or not l2:
+        return False, "partiel", ("other" if l2 else "my")
+    n1 = normalize_place(l1)
+    n2 = normalize_place(l2)
+    if n1 == n2 and n1 != "":
+        plus_precis = None
+        if len(l1) > len(l2) + 2:
+            plus_precis = "my"
+        elif len(l2) > len(l1) + 2:
+            plus_precis = "other"
+        return True, "concorde", plus_precis
+    sim = text_similarity(n1, n2)
+    if sim >= 0.80:
+        return True, "similaire", None
+    return False, "diffère", None
+
+def normalize_prenom(p):
+    if not p:
+        return ""
+    s = strip_accents(str(p)).lower()
+    s = re.sub(r'[^a-z0-9]', ' ', s)
+    return ' '.join(s.split())
+
+def compare_prenoms(p1, p2):
+    n1 = normalize_prenom(p1)
+    n2 = normalize_prenom(p2)
+    if not n1 and not n2:
+        return 0.0, True, False
+    if not n1 or not n2:
+        return 0.0, False, False
+    if n1 == n2:
+        return 1.0, True, False
+    t1 = n1.split()
+    t2 = n2.split()
+    s1 = set(t1)
+    s2 = set(t2)
+    ratio_full = SequenceMatcher(None, n1, n2).ratio()
+    if s1 == s2:
+        return 1.0, True, False
+    if s1.issubset(s2) or s2.issubset(s1):
+        overlap = len(s1 & s2) / max(len(s1), len(s2))
+        sim = max(ratio_full, 0.70 + 0.20 * overlap)
+        return sim, True, False
+    max_token_sim = 0.0
+    for w1 in s1:
+        for w2 in s2:
+            max_token_sim = max(max_token_sim, SequenceMatcher(None, w1, w2).ratio())
+    sim = max(ratio_full, max_token_sim if len(s1) == 1 and len(s2) == 1 else ratio_full)
+    incompatible = (sim < 0.55 and max_token_sim < 0.65)
+    match = (sim >= 0.75)
+    return sim, match, incompatible
 
 def compare_persons(p1, p2):
-    sim_nom = max(text_similarity(p1.nom, p2.nom), text_similarity(p1.nom_jeune_fille, p2.nom_jeune_fille) if (p1.nom_jeune_fille and p2.nom_jeune_fille) else 0)
-    sim_prenom = text_similarity(p1.prenom, p2.prenom)
+    nom_cands_1 = [p1.nom] + ([p1.nom_jeune_fille] if p1.nom_jeune_fille else [])
+    nom_cands_2 = [p2.nom] + ([p2.nom_jeune_fille] if p2.nom_jeune_fille else [])
+    sim_nom = max(text_similarity(n1, n2) for n1 in nom_cands_1 for n2 in nom_cands_2)
+    sim_prenom, prenom_match, prenom_incompatible = compare_prenoms(p1.prenom, p2.prenom)
 
-    if sim_nom < 0.65 or sim_prenom < 0.6:
+    if (sim_nom < 0.50 and sim_prenom < 0.50) or (sim_nom < 0.30 or sim_prenom < 0.20):
         return None
 
     nom_match = sim_nom >= 0.85
-    prenom_match = sim_prenom >= 0.80
+    sexe_divergent = bool(p1.sexe and p2.sexe and p1.sexe != p2.sexe)
 
-    date_naiss_match, _ = dates_match(p1.date_naissance, p2.date_naissance)
-    lieu_naiss_match = text_similarity(p1.lieu_naissance, p2.lieu_naissance) >= 0.7 if (p1.lieu_naissance and p2.lieu_naissance) else (not p1.lieu_naissance and not p2.lieu_naissance)
+    date_naiss_match, date_naiss_status, date_naiss_precis = dates_match(p1.date_naissance, p2.date_naissance)
+    lieu_naiss_match, lieu_naiss_status, lieu_naiss_precis = places_match(p1.lieu_naissance, p2.lieu_naissance)
 
-    date_deces_match, _ = dates_match(p1.date_deces, p2.date_deces)
-    lieu_deces_match = text_similarity(p1.lieu_deces, p2.lieu_deces) >= 0.7 if (p1.lieu_deces and p2.lieu_deces) else (not p1.lieu_deces and not p2.lieu_deces)
+    date_deces_match, date_deces_status, date_deces_precis = dates_match(p1.date_deces, p2.date_deces)
+    lieu_deces_match, lieu_deces_status, lieu_deces_precis = places_match(p1.lieu_deces, p2.lieu_deces)
 
     pere1_name = f"{p1.pere.prenom} {p1.pere.nom}" if p1.pere else ""
     pere2_name = f"{p2.pere.prenom} {p2.pere.nom}" if p2.pere else ""
-    pere_match = text_similarity(pere1_name, pere2_name) >= 0.75 if (pere1_name and pere2_name) else (not pere1_name and not pere2_name)
+    pere_match = bool(pere1_name and pere2_name and text_similarity(pere1_name, pere2_name) >= 0.75)
 
     mere1_name = f"{p1.mere.prenom} {p1.mere.nom}" if p1.mere else ""
     mere2_name = f"{p2.mere.prenom} {p2.mere.nom}" if p2.mere else ""
-    mere_match = text_similarity(mere1_name, mere2_name) >= 0.75 if (mere1_name and mere2_name) else (not mere1_name and not mere2_name)
+    mere_match = bool(mere1_name and mere2_name and text_similarity(mere1_name, mere2_name) >= 0.75)
+
+    # Détection de fratrie possible (parents identiques mais prénoms différents)
+    is_potential_sibling = bool((pere_match or mere_match) and sim_nom >= 0.75 and prenom_incompatible)
+
+    # Calcul du score d'identité propre
+    score = (sim_nom * 30) + (sim_prenom * 25)
+
+    if p1.sexe and p2.sexe and p1.sexe == p2.sexe:
+        score += 5
+
+    # Naissance
+    if date_naiss_match and date_naiss_status in ["concorde", "identique"]:
+        score += 15
+    elif date_naiss_status == "proche":
+        score += 10
+    elif date_naiss_status == "diffère":
+        score -= 15
+
+    if lieu_naiss_match and lieu_naiss_status in ["concorde", "similaire"]:
+        score += 10
+    elif lieu_naiss_status == "diffère":
+        score -= 10
+
+    # Décès
+    if date_deces_match and date_deces_status in ["concorde", "identique"]:
+        score += 10
+    elif date_deces_status == "proche":
+        score += 6
+    elif date_deces_status == "diffère":
+        score -= 10
+
+    if lieu_deces_match and lieu_deces_status in ["concorde", "similaire"]:
+        score += 5
+    elif lieu_deces_status == "diffère":
+        score -= 5
+
+    # Les parents ne comptent que si l'identité propre est déjà au moins partiellement concordante
+    identity_concordant = (sim_prenom >= 0.65 or (prenom_match and sim_nom >= 0.75)) and not prenom_incompatible
+    if identity_concordant:
+        if pere_match:
+            score += 10
+        elif pere1_name and pere2_name and not pere_match:
+            score -= 10
+        if mere_match:
+            score += 10
+        elif mere1_name and mere2_name and not mere_match:
+            score -= 10
+
+    # Plafonnements de sécurité (Défaut 2)
+    birth_diverges = (date_naiss_status == "diffère" or lieu_naiss_status == "diffère")
+    if sexe_divergent:
+        score = min(score, 38)
+    elif prenom_incompatible and birth_diverges:
+        score = min(score, 38)
+    elif prenom_incompatible:
+        score = min(score, 45)
 
     # Vérification des valeurs rejetées enregistrées pour p1
     rejetees = ValeurRejetee.query.filter_by(personne_id=p1.id).all()
@@ -1420,57 +1742,145 @@ def compare_persons(p1, p2):
     for r in rejetees:
         val_other = getattr(p2, r.champ, None)
         if val_other:
-            if text_similarity(val_other, r.valeur_rejetee) >= 0.75:
+            if text_similarity(str(val_other), r.valeur_rejetee) >= 0.75:
                 penalite_rejet += 30
                 lbl = FIELD_LABELS.get(r.champ, r.champ)
-                conflits_rejet.append(f"{lbl} : \"{r.valeur_rejetee}\"")
+                conflits_rejet.append(f"{lbl} : « {r.valeur_rejetee} »")
 
-    score = (
-        (sim_nom * 30) +
-        (sim_prenom * 25) +
-        (15 if date_naiss_match else 0) +
-        (10 if lieu_naiss_match else 0) +
-        (10 if date_deces_match else 0) +
-        (5 if pere_match else 0) +
-        (5 if mere_match else 0)
-    )
+    score = max(0, min(100, round(score - penalite_rejet)))
 
-    score = max(0, score - penalite_rejet)
-
-    if score < 50 and not conflits_rejet:
+    if score < 35 and not conflits_rejet:
         return None
 
     if score >= 80:
-        confiance_label = "Fort"
-        confiance_code = "fort"
-        confiance_badge_class = "badge-fort"
-    elif score >= 65:
-        confiance_label = "Moyen"
-        confiance_code = "moyen"
-        confiance_badge_class = "badge-moyen"
+        confiance_label = "Très probable"
+        confiance_code = "vert"
+        confiance_badge_class = "badge-vert badge-fort"
+    elif score >= 55:
+        confiance_label = "Incertain"
+        confiance_code = "orange"
+        confiance_badge_class = "badge-orange badge-moyen"
     else:
-        confiance_label = "Faible (Valeur rejetée)" if conflits_rejet else "Faible"
-        confiance_code = "faible"
-        confiance_badge_class = "badge-faible"
+        confiance_label = "Peu probable (Valeur rejetée)" if conflits_rejet else "Peu probable"
+        confiance_code = "rouge"
+        confiance_badge_class = "badge-rouge badge-faible"
+
+    # Construction du dictionnaire détaillé pour chaque champ (pour vue détaillée & divergences)
+    field_info = {
+        'prenom': {
+            'is_conforme': prenom_match,
+            'status': 'concorde' if prenom_match else ('partiel' if (not p1.prenom or not p2.prenom) else 'diffère'),
+            'plus_precis': 'other' if (p2.prenom and p1.prenom and len(p2.prenom) > len(p1.prenom) + 2 and p1.prenom.lower() in p2.prenom.lower()) else None,
+            'show_actions': bool(p2.prenom and not prenom_match)
+        },
+        'nom': {
+            'is_conforme': nom_match,
+            'status': 'concorde' if nom_match else ('partiel' if (not p1.nom or not p2.nom) else 'diffère'),
+            'plus_precis': None,
+            'show_actions': bool(p2.nom and not nom_match)
+        },
+        'nom_jeune_fille': {
+            'is_conforme': bool(not p1.nom_jeune_fille and not p2.nom_jeune_fille) or bool(p1.nom_jeune_fille and p2.nom_jeune_fille and text_similarity(p1.nom_jeune_fille, p2.nom_jeune_fille) >= 0.85),
+            'status': 'concorde' if (p1.nom_jeune_fille and p2.nom_jeune_fille and text_similarity(p1.nom_jeune_fille, p2.nom_jeune_fille) >= 0.85) else ('non renseigné' if not p1.nom_jeune_fille and not p2.nom_jeune_fille else 'partiel'),
+            'plus_precis': 'other' if (p2.nom_jeune_fille and not p1.nom_jeune_fille) else None,
+            'show_actions': bool(p2.nom_jeune_fille and (not p1.nom_jeune_fille or text_similarity(p1.nom_jeune_fille, p2.nom_jeune_fille) < 0.85))
+        },
+        'sexe': {
+            'is_conforme': not sexe_divergent,
+            'status': 'diffère' if sexe_divergent else ('concorde' if (p1.sexe and p2.sexe) else 'partiel'),
+            'plus_precis': None,
+            'show_actions': bool(p2.sexe and (sexe_divergent or not p1.sexe))
+        },
+        'date_naissance': {
+            'is_conforme': (date_naiss_status in ['concorde', 'identique', 'non renseigné']),
+            'status': date_naiss_status,
+            'plus_precis': date_naiss_precis,
+            'show_actions': bool(p2.date_naissance and date_naiss_status not in ['concorde', 'identique'])
+        },
+        'lieu_naissance': {
+            'is_conforme': (lieu_naiss_status in ['concorde', 'similaire', 'non renseigné']),
+            'status': lieu_naiss_status,
+            'plus_precis': lieu_naiss_precis,
+            'show_actions': bool(p2.lieu_naissance and lieu_naiss_status not in ['concorde', 'similaire'])
+        },
+        'date_deces': {
+            'is_conforme': (date_deces_status in ['concorde', 'identique', 'non renseigné']),
+            'status': date_deces_status,
+            'plus_precis': date_deces_precis,
+            'show_actions': bool(p2.date_deces and date_deces_status not in ['concorde', 'identique'])
+        },
+        'lieu_deces': {
+            'is_conforme': (lieu_deces_status in ['concorde', 'similaire', 'non renseigné']),
+            'status': lieu_deces_status,
+            'plus_precis': lieu_deces_precis,
+            'show_actions': bool(p2.lieu_deces and lieu_deces_status not in ['concorde', 'similaire'])
+        },
+        'profession': {
+            'is_conforme': bool(not p1.profession and not p2.profession) or bool(p1.profession and p2.profession and text_similarity(p1.profession, p2.profession) >= 0.80),
+            'status': 'concorde' if (p1.profession and p2.profession and text_similarity(p1.profession, p2.profession) >= 0.80) else ('non renseigné' if not p1.profession and not p2.profession else 'partiel'),
+            'plus_precis': 'other' if (p2.profession and not p1.profession) else None,
+            'show_actions': bool(p2.profession and (not p1.profession or text_similarity(p1.profession, p2.profession) < 0.80))
+        },
+        'pere': {
+            'is_conforme': pere_match or (not p1.pere and not p2.pere),
+            'status': 'concorde' if pere_match else ('non renseigné' if not p1.pere and not p2.pere else 'diffère'),
+            'plus_precis': None,
+            'show_actions': bool(p2.pere and not p1.pere)
+        },
+        'mere': {
+            'is_conforme': mere_match or (not p1.mere and not p2.mere),
+            'status': 'concorde' if mere_match else ('non renseigné' if not p1.mere and not p2.mere else 'diffère'),
+            'plus_precis': None,
+            'show_actions': bool(p2.mere and not p1.mere)
+        }
+    }
+
+    # Liste des vraies divergences uniquement
+    differences = []
+    if not field_info['nom']['is_conforme'] and p1.nom and p2.nom:
+        differences.append(f"Nom : « {p1.nom} » ≠ « {p2.nom} »")
+    if not field_info['prenom']['is_conforme'] and p1.prenom and p2.prenom:
+        differences.append(f"Prénom : « {p1.prenom} » ≠ « {p2.prenom} »")
+    if sexe_divergent:
+        differences.append(f"Sexe opposé : « {p1.sexe} » ≠ « {p2.sexe} »")
+    if p1.date_naissance and p2.date_naissance and not field_info['date_naissance']['is_conforme']:
+        differences.append(f"Date de naissance : « {p1.date_naissance} » ≠ « {p2.date_naissance} »")
+    elif (p1.date_naissance and not p2.date_naissance) or (p2.date_naissance and not p1.date_naissance):
+        differences.append(f"Date de naissance renseignée sur une seule fiche : {p1.date_naissance or p2.date_naissance}")
+    if p1.lieu_naissance and p2.lieu_naissance and not field_info['lieu_naissance']['is_conforme']:
+        differences.append(f"Lieu de naissance : « {p1.lieu_naissance} » ≠ « {p2.lieu_naissance} »")
+    if p1.date_deces and p2.date_deces and not field_info['date_deces']['is_conforme']:
+        differences.append(f"Date de décès : « {p1.date_deces} » ≠ « {p2.date_deces} »")
+    if p1.lieu_deces and p2.lieu_deces and not field_info['lieu_deces']['is_conforme']:
+        differences.append(f"Lieu de décès : « {p1.lieu_deces} » ≠ « {p2.lieu_deces} »")
+    if pere1_name and pere2_name and not pere_match:
+        differences.append(f"Père : « {pere1_name} » ≠ « {pere2_name} »")
+    if mere1_name and mere2_name and not mere_match:
+        differences.append(f"Mère : « {mere1_name} » ≠ « {mere2_name} »")
+    if is_potential_sibling:
+        differences.append("Même fratrie possible (parents concordants mais prénoms différents)")
 
     return {
         'my_person': p1,
         'other_person': p2,
         'other_owner': p2.user.nom_affichage if p2.user else "Utilisateur anonyme",
-        'score': round(score),
+        'score': score,
         'confiance_label': confiance_label,
         'confiance_code': confiance_code,
         'confiance_badge_class': confiance_badge_class,
+        'is_potential_sibling': is_potential_sibling,
         'has_rejected_clash': len(conflits_rejet) > 0,
         'rejected_clashes': conflits_rejet,
         'valeurs_rejetees_p1': rejetees,
+        'differences': differences,
+        'field_info': field_info,
         'matches': {
-            'nom': nom_match,
-            'prenom': prenom_match,
-            'date_naissance': date_naiss_match,
-            'lieu_naissance': lieu_naiss_match,
-            'date_deces': date_deces_match,
-            'lieu_deces': lieu_deces_match,
+            'nom': field_info['nom']['is_conforme'],
+            'prenom': field_info['prenom']['is_conforme'],
+            'date_naissance': field_info['date_naissance']['is_conforme'],
+            'lieu_naissance': field_info['lieu_naissance']['is_conforme'],
+            'date_deces': field_info['date_deces']['is_conforme'],
+            'lieu_deces': field_info['lieu_deces']['is_conforme'],
             'pere': pere_match,
             'mere': mere_match,
         },
@@ -1818,11 +2228,64 @@ def fusionner_doublon():
     p1 = Personne.query.filter_by(id=p1_id, user_id=current_user.id).first_or_404()
     p2 = Personne.query.filter_by(id=p2_id, user_id=current_user.id).first_or_404()
 
+    match_info = compare_persons(p1, p2)
+    if not match_info:
+        match_info = {
+            'score': 25,
+            'confiance_code': 'rouge',
+            'confiance_label': 'Peu probable',
+            'confiance_badge_class': 'badge-rouge badge-faible',
+            'differences': ["Faible similarité générale entre les fiches."],
+            'matches': {}
+        }
+
     if request.method == 'POST':
+        # Confirmation explicite obligatoire si niveau Orange ou Rouge
+        if match_info['confiance_code'] in ['orange', 'rouge'] and not request.form.get('confirm_differences'):
+            flash("⚠️ Veuillez cocher la case attestant que vous avez vérifié les points qui diffèrent avant de valider la fusion.", "warning")
+            return render_template('fusion_form.html', p1=p1, p2=p2, match_info=match_info)
+
         keep_id = request.form.get('keep_id', type=int)
         keep_p = p1 if keep_id == p1.id else p2
         remove_p = p2 if keep_p == p1 else p1
 
+        # 1. Sauvegarde du snapshot pour possibilité d'annulation future (30 jours)
+        sources_p2 = Source.query.filter_by(personne_id=remove_p.id).all()
+        unions_p2 = Union.query.filter((Union.conjoint1_id == remove_p.id) | (Union.conjoint2_id == remove_p.id)).all()
+
+        snapshot_data = {
+            'keep_person': serialize_personne(keep_p),
+            'remove_person': serialize_personne(remove_p),
+            'transferred_source_ids': [s.id for s in sources_p2],
+            'unions_remove': [
+                {
+                    'id': u.id,
+                    'conjoint1_id': u.conjoint1_id,
+                    'conjoint2_id': u.conjoint2_id,
+                    'type_union': u.type_union,
+                    'date_union': u.date_union,
+                    'lieu_union': u.lieu_union,
+                    'role': 'conjoint1' if u.conjoint1_id == remove_p.id else 'conjoint2'
+                }
+                for u in unions_p2
+            ],
+            'score': match_info['score'],
+            'confiance_code': match_info['confiance_code'],
+            'confiance_label': match_info['confiance_label']
+        }
+
+        fusion_hist = FusionHistorique(
+            user_id=current_user.id,
+            keep_personne_id=keep_p.id,
+            keep_nom=f"{keep_p.prenom} {keep_p.nom}",
+            remove_nom=f"{remove_p.prenom} {remove_p.nom}",
+            score=match_info['score'],
+            confiance_code=match_info['confiance_code'],
+            snapshot_json=json.dumps(snapshot_data, ensure_ascii=False)
+        )
+        db.session.add(fusion_hist)
+
+        # 2. Application des choix de l'utilisateur sur les champs
         fields = ['nom', 'prenom', 'nom_jeune_fille', 'surnom', 'profession', 'sexe',
                   'statut_vital', 'confidentialite', 'date_naissance', 'lieu_naissance',
                   'date_deces', 'lieu_deces', 'notes']
@@ -1832,39 +2295,133 @@ def fusionner_doublon():
             if val_choice is not None:
                 setattr(keep_p, f, val_choice)
 
-        # 1. Transférer les unions de remove_p vers keep_p
-        unions_p2 = Union.query.filter((Union.conjoint1_id == remove_p.id) | (Union.conjoint2_id == remove_p.id)).all()
+        # 3. Transférer les unions de remove_p vers keep_p
         for u in unions_p2:
             if u.conjoint1_id == remove_p.id:
                 u.conjoint1_id = keep_p.id
             if u.conjoint2_id == remove_p.id:
                 u.conjoint2_id = keep_p.id
 
-        # 2. Transférer la filiation des enfants de remove_p vers l'union de keep_p si nécessaire
+        # 4. Transférer la filiation des enfants de remove_p vers l'union de keep_p si nécessaire
         if remove_p.union_parentale_id and not keep_p.union_parentale_id:
             keep_p.union_parentale_id = remove_p.union_parentale_id
 
-        # 3. Transférer les sources de remove_p vers keep_p
-        sources_p2 = Source.query.filter_by(personne_id=remove_p.id).all()
+        # 5. Transférer les sources de remove_p vers keep_p
         for s in sources_p2:
             s.personne_id = keep_p.id
 
         db.session.flush()
 
-        # 4. Nettoyer les éventuelles unions en doublon créées après transfert
+        # 6. Nettoyer les éventuelles unions en doublon créées après transfert
         cleanup_duplicate_unions()
 
         keep_p.modifie_par_id = current_user.id
         keep_p.date_modification = datetime.utcnow()
 
-        # 5. Supprimer la personne doublon
+        # 7. Supprimer la personne doublon
         db.session.delete(remove_p)
         db.session.commit()
 
-        flash(f"✅ La personne {keep_p.prenom} {keep_p.nom} a été fusionnée avec succès ! Les liens, unions et sources ont été transférés.", "success")
+        flash(f"✅ La personne {keep_p.prenom} {keep_p.nom} a été fusionnée avec succès ! Vous pouvez annuler cette opération pendant 30 jours dans l'historique des fusions.", "success")
         return redirect(url_for('fiche_personne', id=keep_p.id))
 
-    return render_template('fusion_form.html', p1=p1, p2=p2)
+    return render_template('fusion_form.html', p1=p1, p2=p2, match_info=match_info)
+
+
+@app.route('/fusions-recentes')
+@login_required
+def fusions_recentes():
+    fusions = FusionHistorique.query.filter_by(user_id=current_user.id).order_by(FusionHistorique.created_at.desc()).all()
+    return render_template('fusions_recentes.html', fusions=fusions)
+
+
+@app.route('/fusion/<int:id>/annuler', methods=['POST'])
+@login_required
+def annuler_fusion(id):
+    fusion = FusionHistorique.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+
+    if fusion.statut == 'annulee':
+        flash("Cette fusion a déjà été annulée.", "info")
+        return redirect(url_for('fusions_recentes'))
+
+    if not fusion.est_annulable:
+        flash("Le délai d'annulation de 30 jours pour cette fusion est expiré.", "warning")
+        return redirect(url_for('fusions_recentes'))
+
+    try:
+        snapshot = json.loads(fusion.snapshot_json)
+        remove_data = snapshot['remove_person']
+        keep_data = snapshot['keep_person']
+
+        fields_to_copy = ['nom', 'prenom', 'nom_jeune_fille', 'surnom', 'profession', 'sexe',
+                          'statut_vital', 'confidentialite', 'date_naissance', 'lieu_naissance',
+                          'date_deces', 'lieu_deces', 'notes', 'photo', 'union_parentale_id']
+
+        remove_id = remove_data.get('id')
+        existing = Personne.query.get(remove_id) if remove_id else None
+
+        if existing:
+            restored_p = Personne(user_id=current_user.id)
+            for f in fields_to_copy:
+                if f in remove_data:
+                    setattr(restored_p, f, remove_data[f])
+        else:
+            restored_p = Personne(id=remove_id, user_id=current_user.id)
+            for f in fields_to_copy:
+                if f in remove_data:
+                    setattr(restored_p, f, remove_data[f])
+
+        restored_p.modifie_par_id = current_user.id
+        restored_p.date_modification = datetime.utcnow()
+        db.session.add(restored_p)
+        db.session.flush()
+
+        # Rétablir les valeurs de keep_p
+        keep_p = Personne.query.filter_by(id=keep_data['id'], user_id=current_user.id).first()
+        if keep_p:
+            for f in fields_to_copy:
+                if f in keep_data:
+                    setattr(keep_p, f, keep_data[f])
+            keep_p.modifie_par_id = current_user.id
+            keep_p.date_modification = datetime.utcnow()
+
+        # Rétablir les sources rattachées à remove_p
+        for s_id in snapshot.get('transferred_source_ids', []):
+            source = Source.query.filter_by(id=s_id, user_id=current_user.id).first()
+            if source:
+                source.personne_id = restored_p.id
+
+        # Rétablir les unions de remove_p
+        for u_info in snapshot.get('unions_remove', []):
+            u = Union.query.filter_by(id=u_info['id'], user_id=current_user.id).first()
+            if u:
+                if u_info['role'] == 'conjoint1':
+                    u.conjoint1_id = restored_p.id
+                else:
+                    u.conjoint2_id = restored_p.id
+            else:
+                c1 = restored_p.id if u_info['role'] == 'conjoint1' else u_info['conjoint1_id']
+                c2 = restored_p.id if u_info['role'] == 'conjoint2' else u_info['conjoint2_id']
+                new_u = Union(
+                    user_id=current_user.id,
+                    conjoint1_id=c1,
+                    conjoint2_id=c2,
+                    type_union=u_info.get('type_union', 'mariage'),
+                    date_union=u_info.get('date_union'),
+                    lieu_union=u_info.get('lieu_union')
+                )
+                db.session.add(new_u)
+
+        fusion.statut = 'annulee'
+        fusion.date_annulation = datetime.utcnow()
+
+        db.session.commit()
+        flash(f"↩️ La fusion a été annulée avec succès ! Les fiches de {fusion.keep_nom} et {fusion.remove_nom} ont été rétablies séparément avec leurs sources et unions d'origine.", "success")
+    except Exception as e:
+        db.session.rollback()
+        flash(f"Erreur lors de l'annulation de la fusion : {str(e)}", "danger")
+
+    return redirect(url_for('fusions_recentes'))
 
 
 @app.route('/favicon.ico')

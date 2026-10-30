@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Historique des fusions — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .fusion-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 14px;
+            padding: 1.5rem;
+            margin-bottom: 1.25rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 1.25rem;
+            transition: border-color 0.15s ease;
+        }
+
+        .fusion-card:hover {
+            border-color: #475569;
+        }
+
+        .fusion-card.annulee {
+            opacity: 0.7;
+            background: #111827;
+            border-style: dashed;
+        }
+
+        .badge-confiance {
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .badge-vert { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+        .badge-orange { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .badge-rouge { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+
+        .btn-undo {
+            background: rgba(239, 68, 68, 0.15);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #f87171;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .btn-undo:hover {
+            background: #ef4444;
+            color: #ffffff;
+            transform: translateY(-1px);
+        }
+
+        .status-pill {
+            font-size: 0.82rem;
+            padding: 4px 10px;
+            border-radius: 6px;
+            display: inline-block;
+        }
+
+        .status-active {
+            background: rgba(56, 189, 248, 0.15);
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+        }
+
+        .status-annulee {
+            background: rgba(148, 163, 184, 0.15);
+            color: #94a3b8;
+            border: 1px solid rgba(148, 163, 184, 0.3);
+        }
+
+        .status-expiree {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide" style="max-width: 960px; margin: 0 auto;">
+        {% set page_subtitle = '🕒 Historique & Annulation des fusions' %}
+        {% include 'header.html' %}
+
+        <div style="margin-bottom: 2rem;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 0.5rem;">
+                <h1 style="color: #ffffff; font-size: 1.8rem; font-weight: 800; margin: 0;">
+                    🕒 Fusions récentes
+                </h1>
+                <a href="{{ url_for('liste_doublons') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem; text-decoration: none;">
+                    ← Revenir aux doublons
+                </a>
+            </div>
+            <p style="color: #94a3b8; font-size: 0.95rem; margin: 0; max-width: 760px;">
+                Retrouvez ici toutes les fusions effectuées sur votre arbre généalogique. En cas d'erreur ou de doublon accidentel, vous disposez d'un délai de <strong>30 jours</strong> pour annuler l'opération et rétablir automatiquement les deux fiches séparées avec leurs sources et leurs unions respectives.
+            </p>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem; padding: 12px 16px; border-radius: 10px; font-size: 0.9rem; {% if category == 'success' %}background: rgba(34, 197, 94, 0.15); border: 1px solid rgba(34, 197, 94, 0.3); color: #4ade80;{% else %}background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); color: #fbbf24;{% endif %}">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if not fusions %}
+            <div style="background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 3rem; text-align: center; color: #94a3b8;">
+                <div style="font-size: 2.5rem; margin-bottom: 1rem;">🍃</div>
+                <h3 style="color: #ffffff; font-size: 1.2rem; margin-bottom: 0.5rem;">Aucune fusion enregistrée</h3>
+                <p style="font-size: 0.9rem;">
+                    Vous n'avez pas encore fusionné de personnes dans votre arbre. Lorsque vous effectuerez une fusion, vous pourrez la visualiser et l'annuler ici pendant 30 jours.
+                </p>
+            </div>
+        {% else %}
+            {% for f in fusions %}
+                <div class="fusion-card {% if f.statut == 'annulee' %}annulee{% endif %}">
+                    <div style="flex: 1; min-width: 280px;">
+                        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap;">
+                            <span style="font-size: 1.15rem; font-weight: 700; color: #ffffff;">
+                                {{ f.keep_nom }}
+                            </span>
+                            <span style="color: #64748b; font-size: 0.9rem;">← a intégré la fiche de</span>
+                            <span style="font-size: 1.15rem; font-weight: 700; color: #cbd5e1;">
+                                {{ f.remove_nom }}
+                            </span>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
+                            <span class="badge-confiance badge-{{ f.confiance_code }}">
+                                {% if f.confiance_code == 'vert' %}🟢
+                                {% elif f.confiance_code == 'orange' %}🟠
+                                {% else %}🔴{% endif %}
+                                Niveau {{ f.confiance_code|capitalize }} (Score: {{ f.score }}%)
+                            </span>
+                            <span style="font-size: 0.85rem; color: #94a3b8;">
+                                📅 Réalisée le {{ f.created_at.strftime('%d/%m/%Y à %H:%M') }}
+                            </span>
+                        </div>
+
+                        <div>
+                            {% if f.statut == 'annulee' %}
+                                <span class="status-pill status-annulee">
+                                    ↩️ Annulée {% if f.date_annulation %}le {{ f.date_annulation.strftime('%d/%m/%Y à %H:%M') }}{% endif %}
+                                </span>
+                            {% elif f.est_annulable %}
+                                <span class="status-pill status-active">
+                                    ⏱️ Annulable encore {{ f.jours_restants }} jour(s)
+                                </span>
+                            {% else %}
+                                <span class="status-pill status-expiree">
+                                    ⏳ Délai d'annulation expiré (> 30 jours)
+                                </span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        {% if f.statut == 'active' and f.est_annulable %}
+                            <form method="POST" action="{{ url_for('annuler_fusion', id=f.id) }}" onsubmit="return confirm('⚠️ Êtes-vous sûr de vouloir annuler la fusion entre {{ f.keep_nom }} et {{ f.remove_nom }} ? Les deux personnes seront rétablies séparément avec leurs sources et leurs unions.');">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="btn-undo">
+                                    ↩️ Annuler cette fusion
+                                </button>
+                            </form>
+                        {% elif f.statut == 'annulee' %}
+                            <span style="font-size: 0.85rem; color: #64748b; font-style: italic;">
+                                Fiches rétablies
+                            </span>
+                        {% else %}
+                            <span style="font-size: 0.85rem; color: #64748b; font-style: italic;">
+                                Fusion définitive
+                            </span>
+                        {% endif %}
+                    </div>
+                </div>
+            {% endfor %}
+        {% endif %}
+    </div>
+</body>
+</html>

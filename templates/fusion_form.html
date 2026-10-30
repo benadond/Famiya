@@ -90,9 +90,81 @@
             margin-top: 1.5rem;
         }
 
-        .btn-confirm-fusion:hover {
+        .btn-confirm-fusion:hover:not(:disabled) {
             transform: translateY(-1px);
             box-shadow: 0 6px 16px rgba(22, 163, 74, 0.4);
+        }
+
+        .btn-confirm-fusion:disabled {
+            background: #334155;
+            color: #64748b;
+            cursor: not-allowed;
+            box-shadow: none;
+            opacity: 0.6;
+        }
+
+        /* Bannière de confiance */
+        .confiance-banner {
+            border-radius: 14px;
+            padding: 1.5rem;
+            margin-bottom: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .confiance-banner.vert {
+            background: rgba(34, 197, 94, 0.1);
+            border: 1px solid rgba(34, 197, 94, 0.35);
+        }
+
+        .confiance-banner.orange {
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.35);
+        }
+
+        .confiance-banner.rouge {
+            background: rgba(239, 68, 68, 0.1);
+            border: 1px solid rgba(239, 68, 68, 0.35);
+        }
+
+        .confiance-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            width: fit-content;
+        }
+
+        .confiance-badge.vert { background: rgba(34, 197, 94, 0.2); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
+        .confiance-badge.orange { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .confiance-badge.rouge { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+
+        .differences-list {
+            margin: 0.5rem 0 0 0;
+            padding-left: 1.25rem;
+            color: #cbd5e1;
+            font-size: 0.9rem;
+        }
+
+        .differences-list li {
+            margin-bottom: 0.35rem;
+        }
+
+        .mandatory-confirm-box {
+            background: rgba(15, 23, 42, 0.95);
+            border: 2px solid #f59e0b;
+            border-radius: 12px;
+            padding: 1.25rem;
+            margin-top: 1.5rem;
+        }
+
+        .mandatory-confirm-box.rouge {
+            border-color: #ef4444;
         }
     </style>
 </head>
@@ -109,7 +181,59 @@
             </p>
         </div>
 
-        <form method="POST" action="{{ url_for('fusionner_doublon') }}" onsubmit="return confirm('⚠️ ATTENTION : Êtes-vous sûr de vouloir fusionner définitivement ces deux personnes ? La fiche en doublon sera supprimée et l\'ensemble des liens seront transférés.');">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem; padding: 12px 16px; border-radius: 10px; font-size: 0.9rem; background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); color: #fbbf24;">
+                        {{ message }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <!-- Bannière d'évaluation de la confiance -->
+        <div class="confiance-banner {{ match_info.confiance_code }}">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <span class="confiance-badge {{ match_info.confiance_code }}">
+                    {% if match_info.confiance_code == 'vert' %}🟢
+                    {% elif match_info.confiance_code == 'orange' %}🟠
+                    {% else %}🔴{% endif %}
+                    Niveau {{ match_info.confiance_code|capitalize }} : {{ match_info.confiance_label }} (Score : {{ match_info.score }}%)
+                </span>
+                <span style="font-size: 0.85rem; color: #94a3b8;">
+                    Fiche #{{ p1.id }} ({{ p1.prenom }} {{ p1.nom }}) ↔ Fiche #{{ p2.id }} ({{ p2.prenom }} {{ p2.nom }})
+                </span>
+            </div>
+
+            <div>
+                {% if match_info.confiance_code == 'vert' %}
+                    <p style="margin: 0; color: #86efac; font-size: 0.925rem;">
+                        ✨ <strong>Forte probabilité de doublon :</strong> Les informations principales correspondent étroitement. Vous pouvez fusionner en toute sérénité.
+                    </p>
+                {% elif match_info.confiance_code == 'orange' %}
+                    <p style="margin: 0; color: #fde68a; font-size: 0.925rem;">
+                        ⚠️ <strong>Similarité incertaine :</strong> Plusieurs champs comportent des différences ou des données incomplètes. Veuillez vérifier les divergences listées ci-dessous avant de procéder.
+                    </p>
+                {% else %}
+                    <p style="margin: 0; color: #fca5a5; font-size: 0.925rem;">
+                        🛑 <strong>Doublon peu probable :</strong> Des divergences notables existent entre ces deux personnes. Une vérification manuelle minutieuse est indispensable.
+                    </p>
+                {% endif %}
+
+                {% if match_info.differences %}
+                    <div style="margin-top: 0.75rem; background: rgba(0, 0, 0, 0.25); padding: 10px 14px; border-radius: 8px;">
+                        <span style="font-size: 0.82rem; font-weight: 700; color: #e2e8f0; text-transform: uppercase;">Points qui diffèrent :</span>
+                        <ul class="differences-list">
+                            {% for diff in match_info.differences %}
+                                <li>{{ diff }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <form method="POST" id="fusion-form" action="{{ url_for('fusionner_doublon') }}" onsubmit="return confirm('⚠️ ATTENTION : Confirmez-vous la fusion de ces deux fiches ? Vous disposerez de 30 jours pour annuler cette opération depuis la page des fusions récentes.');">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="p1_id" value="{{ p1.id }}">
             <input type="hidden" name="p2_id" value="{{ p2.id }}">
@@ -254,7 +378,24 @@
             </div>
             {% endif %}
 
-            <button type="submit" class="btn-confirm-fusion">
+            <!-- Validation explicite obligatoire si Orange ou Rouge -->
+            {% if match_info.confiance_code in ['orange', 'rouge'] %}
+            <div class="mandatory-confirm-box {{ match_info.confiance_code }}">
+                <label style="display: flex; align-items: flex-start; gap: 12px; cursor: pointer; user-select: none;">
+                    <input type="checkbox" id="confirm_differences" name="confirm_differences" value="1" style="width: 20px; height: 20px; margin-top: 2px; accent-color: #f59e0b;" onchange="updateSubmitButtonState()">
+                    <div>
+                        <div style="font-weight: 700; color: #f8fafc; font-size: 0.95rem;">
+                            ⚠️ J'ai vérifié les points qui diffèrent et je confirme vouloir fusionner ces fiches
+                        </div>
+                        <div style="color: #94a3b8; font-size: 0.85rem; margin-top: 4px;">
+                            Cette validation explicite est exigée pour les fusions de niveau {{ match_info.confiance_code|capitalize }} afin de protéger l'intégrité de votre arbre généalogique.
+                        </div>
+                    </div>
+                </label>
+            </div>
+            {% endif %}
+
+            <button type="submit" id="btn-submit-fusion" class="btn-confirm-fusion" {% if match_info.confiance_code in ['orange', 'rouge'] %}disabled{% endif %}>
                 ⚡ Confirmer et exécuter la fusion
             </button>
         </form>
@@ -263,5 +404,15 @@
             <a href="{{ url_for('liste_doublons') }}" style="color: #94a3b8; text-decoration: none; font-size: 0.9rem;">← Annuler et revenir aux doublons</a>
         </div>
     </div>
+
+    <script type="text/javascript">
+        function updateSubmitButtonState() {
+            var check = document.getElementById('confirm_differences');
+            var btn = document.getElementById('btn-submit-fusion');
+            if (btn && check) {
+                btn.disabled = !check.checked;
+            }
+        }
+    </script>
 </body>
 </html>

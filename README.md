@@ -31,26 +31,33 @@ famiya/
 pip install -r requirements.txt
 ```
 
-### 2. Initialiser la base de données
-(Optionnel) Cette étape n'est plus nécessaire : la base est créée au lancement. Cette commande réinitialise la base (admin + démo) et remet les tables et insérer 3 personnes d'exemple :
+### 2. Initialiser la base de données & jeux d'essai
+Pour réinitialiser complètement la base SQLite avec tous les comptes et arbres d'essai (recommandé pour tester les correspondances et fonctionnalités) :
 ```bash
-python init_db.py
+uv run python init_db.py
 ```
-*(Alternative possible via Flask CLI : `flask init-db`)*
 
-### Comptes par défaut
-Au démarrage de `app.py`, la base est créée automatiquement si elle est absente ou vide, avec ces deux comptes (le compte démo contient un petit arbre d'exemple) :
+### Comptes par défaut & Comptes de test
 
-| Compte | Email | Mot de passe | Rôle |
-|---|---|---|---|
-| Admin | `admin@famiya.fr` | `password` | Administrateur |
-| Démo | `demo@famiya.fr` | `demo1234` | Utilisateur standard |
+> **Note :** Tous ces comptes sont des comptes fictifs de développement uniquement.
 
-Pensez à changer le mot de passe admin en production.
+| Compte | Email | Mot de passe | Rôle dans les tests | Partage correspondances |
+|---|---|---|---|---|
+| Admin | `admin@famiya.fr` | `password` | Administrateur global de la plateforme | — |
+| Démo | `demo@famiya.fr` | `demo1234` | Arbre de référence (Famille Martin, 6 personnes, 2 unions, sources) | Activé |
+| Cousin | `cousin@famiya.fr` | `cousin1234` | Correspondances **fortes** avec Démo (score Vert ≥80% / Orange haut) | Activé |
+| Voisin | `voisin@famiya.fr` | `voisin1234` | Correspondances **faibles** avec Démo (variantes orthographiques, dates décalées : Orange/Rouge) | Activé |
+| Privé | `prive@famiya.fr` | `prive1234` | Mêmes personnes que Démo mais `partage_correspondances=False` (vérifie l'absence de fuite/correspondance) | Désactivé |
+| Étranger | `etranger@famiya.fr` | `etranger1234` | Famille totalement distincte (Lefebvre, 7 personnes) pour vérifier l'absence de faux positifs | Activé |
+
+Pour réinitialiser ces comptes à tout moment :
+```bash
+uv run python init_db.py
+```
 
 ### 3. Démarrer le serveur Flask
 ```bash
-python app.py
+uv run python app.py
 ```
 
 ### 4. Consulter l'application

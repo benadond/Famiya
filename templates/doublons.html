@@ -52,16 +52,18 @@
         }
 
         .badge-confiance {
-            padding: 4px 12px;
+            padding: 5px 12px;
             border-radius: 20px;
             font-size: 0.8rem;
             font-weight: 700;
-            text-transform: uppercase;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
         }
 
-        .badge-fort { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); }
-        .badge-moyen { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
-        .badge-faible { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+        .badge-vert, .badge-fort { background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+        .badge-orange, .badge-moyen { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+        .badge-rouge, .badge-faible { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
 
         .side-by-side {
             display: grid;
@@ -142,12 +144,21 @@
             {% endif %}
         {% endwith %}
 
-        <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
-            <p style="color: #94a3b8; margin: 0; font-size: 0.95rem;">
-                Doublons potentiels détectés : <strong style="color: #38bdf8;">{{ duplicates|length }}</strong> paire(s).
-            </p>
-            <div style="font-size: 0.85rem; color: #64748b;">
-                <span style="color: #22c55e;">■ Concorde (Vert)</span> &nbsp;|&nbsp; <span style="color: #f59e0b;">■ Diffère (Orange)</span>
+        <div style="margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; background: #111726; border: 1px solid #1e293b; padding: 1rem 1.25rem; border-radius: 12px;">
+            <div>
+                <p style="color: #94a3b8; margin: 0; font-size: 0.95rem;">
+                    Doublons potentiels détectés : <strong style="color: #38bdf8;">{{ duplicates|length }}</strong> paire(s).
+                </p>
+                <div style="margin-top: 6px; font-size: 0.8rem; display: flex; gap: 12px; flex-wrap: wrap;">
+                    <span style="color: #4ade80;">🟢 Vert : Très probable (≥80%)</span>
+                    <span style="color: #fbbf24;">🟠 Orange : Incertain (55-79%)</span>
+                    <span style="color: #f87171;">🔴 Rouge : Peu probable (<55%)</span>
+                </div>
+            </div>
+            <div>
+                <a href="{{ url_for('fusions_recentes') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.5rem 1rem; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; border-color: #334155; color: #f8fafc;">
+                    🕒 Fusions récentes & Annulations
+                </a>
             </div>
         </div>
 
@@ -168,7 +179,10 @@
                             <span style="color: #64748b; font-weight: 400; font-size: 0.9rem;">(Score : {{ d.score }}%)</span>
                         </div>
                         <span class="badge-confiance {{ d.confiance_badge_class }}">
-                            Confiance {{ d.confiance_label }}
+                            {% if d.confiance_code == 'vert' %}🟢
+                            {% elif d.confiance_code == 'orange' %}🟠
+                            {% else %}🔴{% endif %}
+                            Niveau {{ d.confiance_code|capitalize }} : {{ d.confiance_label }}
                         </span>
                     </div>
 

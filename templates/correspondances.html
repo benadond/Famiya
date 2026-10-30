@@ -126,6 +126,11 @@
                         </div>
 
                         <div style="display: flex; align-items: center; gap: 12px;">
+                            {% if m.is_potential_sibling %}
+                                <span style="background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); font-size: 0.75rem; padding: 3px 8px; border-radius: 6px; font-weight: 600;">
+                                    ⚠️ Même fratrie possible
+                                </span>
+                            {% endif %}
                             <span class="badge-confiance {{ m.confiance_badge_class }}">
                                 Confiance {{ m.confiance_label }} ({{ m.score }}%)
                             </span>

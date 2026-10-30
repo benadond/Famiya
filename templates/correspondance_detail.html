@@ -114,6 +114,8 @@
         }
 
         .badge-recupere { color: #4ade80; font-size: 0.75rem; font-weight: 700; background: rgba(34, 197, 94, 0.15); padding: 2px 8px; border-radius: 6px; }
+        .badge-precis { color: #38bdf8; font-size: 0.75rem; font-weight: 600; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.3); padding: 2px 8px; border-radius: 6px; margin-left: 6px; }
+        .sibling-warning { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 12px; padding: 1rem 1.25rem; margin-bottom: 1.5rem; color: #fbbf24; font-size: 0.9rem; display: flex; align-items: center; gap: 10px; }
 
         .badge-confiance {
             padding: 4px 12px;
@@ -278,6 +280,15 @@
                 </span>
             </div>
 
+            {% if m.is_potential_sibling %}
+                <div class="sibling-warning">
+                    <span style="font-size: 1.3rem;">⚠️</span>
+                    <div>
+                        <strong>Même fratrie possible :</strong> Les parents sont identiques mais les prénoms diffèrent. Il s'agit très probablement de frères ou sœurs et non de la même personne.
+                    </div>
+                </div>
+            {% endif %}
+
             <div class="side-by-side">
                 <!-- Mon arbre -->
                 <div class="person-box">
@@ -286,56 +297,96 @@
                         <span class="owner-tag">Vous ({{ current_user.nom_affichage }})</span>
                     </div>
 
-                    <div class="field-row {{ 'concorde' if m.matches.prenom else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.prenom.is_conforme else 'differe' }}">
                         <span class="field-label">Prénom(s)</span>
-                        <span class="field-value">{{ m.my_person.prenom }}</span>
+                        <span class="field-value">
+                            {{ m.my_person.prenom }}
+                            {% if m.field_info.prenom.plus_precis == 'my' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
+                        </span>
                     </div>
 
-                    <div class="field-row {{ 'concorde' if m.matches.nom else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.nom.is_conforme else 'differe' }}">
                         <span class="field-label">Nom de famille</span>
                         <span class="field-value">{{ m.my_person.nom }}</span>
                     </div>
 
                     {% if m.my_person.nom_jeune_fille or m.other_person.nom_jeune_fille %}
-                        <div class="field-row {{ 'concorde' if m.my_person.nom_jeune_fille == m.other_person.nom_jeune_fille else 'differe' }}">
+                        <div class="field-row {{ 'concorde' if m.field_info.nom_jeune_fille.is_conforme else 'differe' }}">
                             <span class="field-label">Nom de jeune fille</span>
-                            <span class="field-value">{{ m.my_person.nom_jeune_fille or 'Non renseigné' }}</span>
+                            <span class="field-value">
+                                {{ m.my_person.nom_jeune_fille or 'Non renseigné' }}
+                                {% if m.field_info.nom_jeune_fille.plus_precis == 'my' %}
+                                    <span class="badge-precis">plus précis</span>
+                                {% endif %}
+                            </span>
                         </div>
                     {% endif %}
 
-                    <div class="field-row {{ 'concorde' if m.matches.date_naissance else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.sexe.is_conforme else 'differe' }}">
+                        <span class="field-label">Sexe</span>
+                        <span class="field-value">{{ 'Homme' if m.my_person.sexe == 'M' else ('Femme' if m.my_person.sexe == 'F' else 'Non renseigné') }}</span>
+                    </div>
+
+                    <div class="field-row {{ 'concorde' if m.field_info.date_naissance.is_conforme else 'differe' }}">
                         <span class="field-label">Naissance (date)</span>
-                        <span class="field-value">{{ m.my_person.date_naissance or 'Non renseignée' }}</span>
+                        <span class="field-value">
+                            {{ m.my_person.date_naissance or 'Non renseignée' }}
+                            {% if m.field_info.date_naissance.plus_precis == 'my' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
+                        </span>
                     </div>
 
-                    <div class="field-row {{ 'concorde' if m.matches.lieu_naissance else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.lieu_naissance.is_conforme else 'differe' }}">
                         <span class="field-label">Naissance (lieu)</span>
-                        <span class="field-value">{{ m.my_person.lieu_naissance or 'Non renseigné' }}</span>
+                        <span class="field-value">
+                            {{ m.my_person.lieu_naissance or 'Non renseigné' }}
+                            {% if m.field_info.lieu_naissance.plus_precis == 'my' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
+                        </span>
                     </div>
 
-                    <div class="field-row {{ 'concorde' if m.matches.date_deces else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.date_deces.is_conforme else 'differe' }}">
                         <span class="field-label">Décès (date)</span>
-                        <span class="field-value">{{ m.my_person.date_deces or 'Non renseignée' }}</span>
+                        <span class="field-value">
+                            {{ m.my_person.date_deces or 'Non renseignée' }}
+                            {% if m.field_info.date_deces.plus_precis == 'my' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
+                        </span>
                     </div>
 
-                    <div class="field-row {{ 'concorde' if m.matches.lieu_deces else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.lieu_deces.is_conforme else 'differe' }}">
                         <span class="field-label">Décès (lieu)</span>
-                        <span class="field-value">{{ m.my_person.lieu_deces or 'Non renseigné' }}</span>
+                        <span class="field-value">
+                            {{ m.my_person.lieu_deces or 'Non renseigné' }}
+                            {% if m.field_info.lieu_deces.plus_precis == 'my' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
+                        </span>
                     </div>
 
                     {% if m.my_person.profession or m.other_person.profession %}
-                        <div class="field-row {{ 'concorde' if m.my_person.profession == m.other_person.profession else 'differe' }}">
+                        <div class="field-row {{ 'concorde' if m.field_info.profession.is_conforme else 'differe' }}">
                             <span class="field-label">Profession</span>
-                            <span class="field-value">{{ m.my_person.profession or 'Non renseignée' }}</span>
+                            <span class="field-value">
+                                {{ m.my_person.profession or 'Non renseignée' }}
+                                {% if m.field_info.profession.plus_precis == 'my' %}
+                                    <span class="badge-precis">plus précis</span>
+                                {% endif %}
+                            </span>
                         </div>
                     {% endif %}
 
-                    <div class="field-row {{ 'concorde' if m.matches.pere else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.pere.is_conforme else 'differe' }}">
                         <span class="field-label">Père</span>
                         <span class="field-value">{{ m.details.pere1 }}</span>
                     </div>
 
-                    <div class="field-row {{ 'concorde' if m.matches.mere else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.mere.is_conforme else 'differe' }}">
                         <span class="field-label">Mère</span>
                         <span class="field-value">{{ m.details.mere1 }}</span>
                     </div>
@@ -366,12 +417,12 @@
                     </div>
 
                     <!-- Prénom -->
-                    <div class="field-row {{ 'concorde' if m.matches.prenom else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.prenom.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Prénom(s)</span>
                             <div class="field-value">{{ m.other_person.prenom }}</div>
                         </div>
-                        {% if m.other_person.prenom and m.my_person.prenom != m.other_person.prenom %}
+                        {% if m.field_info.prenom.show_actions %}
                             <div style="display: flex; gap: 6px; margin-left: 10px;">
                                 <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
                                     <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
@@ -389,16 +440,19 @@
                             </div>
                         {% else %}
                             <span class="badge-recupere">✓ Conforme</span>
+                            {% if m.field_info.prenom.plus_precis == 'other' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
                         {% endif %}
                     </div>
 
                     <!-- Nom -->
-                    <div class="field-row {{ 'concorde' if m.matches.nom else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.nom.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Nom de famille</span>
                             <div class="field-value">{{ m.other_person.nom }}</div>
                         </div>
-                        {% if m.other_person.nom and m.my_person.nom != m.other_person.nom %}
+                        {% if m.field_info.nom.show_actions %}
                             <div style="display: flex; gap: 6px; margin-left: 10px;">
                                 <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
                                     <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
@@ -419,13 +473,65 @@
                         {% endif %}
                     </div>
 
+                    <!-- Nom de jeune fille -->
+                    {% if m.my_person.nom_jeune_fille or m.other_person.nom_jeune_fille %}
+                        <div class="field-row {{ 'concorde' if m.field_info.nom_jeune_fille.is_conforme else 'differe' }}">
+                            <div style="flex: 1;">
+                                <span class="field-label">Nom de jeune fille</span>
+                                <div class="field-value">{{ m.other_person.nom_jeune_fille or 'Non renseigné' }}</div>
+                            </div>
+                            {% if m.field_info.nom_jeune_fille.show_actions %}
+                                <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                    <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                        <input type="hidden" name="field_name" value="nom_jeune_fille">
+                                        <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                    </form>
+                                    <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer le nom de jeune fille &quot;{{ m.other_person.nom_jeune_fille }}&quot; comme FAUX pour votre personne ?');">
+                                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                        <input type="hidden" name="field_name" value="nom_jeune_fille">
+                                        <input type="hidden" name="rejected_value" value="{{ m.other_person.nom_jeune_fille }}">
+                                        <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                    </form>
+                                </div>
+                            {% else %}
+                                <span class="badge-recupere">✓ Conforme</span>
+                                {% if m.field_info.nom_jeune_fille.plus_precis == 'other' %}
+                                    <span class="badge-precis">plus précis</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    <!-- Sexe -->
+                    <div class="field-row {{ 'concorde' if m.field_info.sexe.is_conforme else 'differe' }}">
+                        <div style="flex: 1;">
+                            <span class="field-label">Sexe</span>
+                            <div class="field-value">{{ 'Homme' if m.other_person.sexe == 'M' else ('Femme' if m.other_person.sexe == 'F' else 'Non renseigné') }}</div>
+                        </div>
+                        {% if m.field_info.sexe.show_actions %}
+                            <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                    <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                    <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                    <input type="hidden" name="field_name" value="sexe">
+                                    <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                </form>
+                            </div>
+                        {% else %}
+                            <span class="badge-recupere">✓ Conforme</span>
+                        {% endif %}
+                    </div>
+
                     <!-- Naissance (date) -->
-                    <div class="field-row {{ 'concorde' if m.matches.date_naissance else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.date_naissance.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Naissance (date)</span>
                             <div class="field-value">{{ m.other_person.date_naissance or 'Non renseignée' }}</div>
                         </div>
-                        {% if m.other_person.date_naissance and m.my_person.date_naissance != m.other_person.date_naissance %}
+                        {% if m.field_info.date_naissance.show_actions %}
                             <div style="display: flex; gap: 6px; margin-left: 10px;">
                                 <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
                                     <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
@@ -443,16 +549,19 @@
                             </div>
                         {% else %}
                             <span class="badge-recupere">✓ Conforme</span>
+                            {% if m.field_info.date_naissance.plus_precis == 'other' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
                         {% endif %}
                     </div>
 
                     <!-- Naissance (lieu) -->
-                    <div class="field-row {{ 'concorde' if m.matches.lieu_naissance else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.lieu_naissance.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Naissance (lieu)</span>
                             <div class="field-value">{{ m.other_person.lieu_naissance or 'Non renseigné' }}</div>
                         </div>
-                        {% if m.other_person.lieu_naissance and m.my_person.lieu_naissance != m.other_person.lieu_naissance %}
+                        {% if m.field_info.lieu_naissance.show_actions %}
                             <div style="display: flex; gap: 6px; margin-left: 10px;">
                                 <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
                                     <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
@@ -470,16 +579,19 @@
                             </div>
                         {% else %}
                             <span class="badge-recupere">✓ Conforme</span>
+                            {% if m.field_info.lieu_naissance.plus_precis == 'other' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
                         {% endif %}
                     </div>
 
                     <!-- Décès (date) -->
-                    <div class="field-row {{ 'concorde' if m.matches.date_deces else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.date_deces.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Décès (date)</span>
                             <div class="field-value">{{ m.other_person.date_deces or 'Non renseignée' }}</div>
                         </div>
-                        {% if m.other_person.date_deces and m.my_person.date_deces != m.other_person.date_deces %}
+                        {% if m.field_info.date_deces.show_actions %}
                             <div style="display: flex; gap: 6px; margin-left: 10px;">
                                 <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
                                     <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
@@ -497,16 +609,19 @@
                             </div>
                         {% else %}
                             <span class="badge-recupere">✓ Conforme</span>
+                            {% if m.field_info.date_deces.plus_precis == 'other' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
                         {% endif %}
                     </div>
 
                     <!-- Décès (lieu) -->
-                    <div class="field-row {{ 'concorde' if m.matches.lieu_deces else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.lieu_deces.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Décès (lieu)</span>
                             <div class="field-value">{{ m.other_person.lieu_deces or 'Non renseigné' }}</div>
                         </div>
-                        {% if m.other_person.lieu_deces and m.my_person.lieu_deces != m.other_person.lieu_deces %}
+                        {% if m.field_info.lieu_deces.show_actions %}
                             <div style="display: flex; gap: 6px; margin-left: 10px;">
                                 <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
                                     <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
@@ -524,41 +639,76 @@
                             </div>
                         {% else %}
                             <span class="badge-recupere">✓ Conforme</span>
+                            {% if m.field_info.lieu_deces.plus_precis == 'other' %}
+                                <span class="badge-precis">plus précis</span>
+                            {% endif %}
                         {% endif %}
                     </div>
 
+                    <!-- Profession -->
+                    {% if m.my_person.profession or m.other_person.profession %}
+                        <div class="field-row {{ 'concorde' if m.field_info.profession.is_conforme else 'differe' }}">
+                            <div style="flex: 1;">
+                                <span class="field-label">Profession</span>
+                                <div class="field-value">{{ m.other_person.profession or 'Non renseignée' }}</div>
+                            </div>
+                            {% if m.field_info.profession.show_actions %}
+                                <div style="display: flex; gap: 6px; margin-left: 10px;">
+                                    <form method="POST" action="{{ url_for('copier_champ_correspondance') }}">
+                                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                        <input type="hidden" name="field_name" value="profession">
+                                        <button type="submit" class="btn-copy-field">📥 Copier</button>
+                                    </form>
+                                    <form method="POST" action="{{ url_for('rejeter_valeur_correspondance') }}" onsubmit="return confirm('Enregistrer la profession &quot;{{ m.other_person.profession }}&quot; comme FAUSSE pour votre personne ?');">
+                                        <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
+                                        <input type="hidden" name="other_person_id" value="{{ m.other_person.id }}">
+                                        <input type="hidden" name="field_name" value="profession">
+                                        <input type="hidden" name="rejected_value" value="{{ m.other_person.profession }}">
+                                        <button type="submit" class="btn-reject-val" title="Cette valeur est fausse pour ma personne">🚫 Rejeter</button>
+                                    </form>
+                                </div>
+                            {% else %}
+                                <span class="badge-recupere">✓ Conforme</span>
+                                {% if m.field_info.profession.plus_precis == 'other' %}
+                                    <span class="badge-precis">plus précis</span>
+                                {% endif %}
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
                     <!-- Père -->
-                    <div class="field-row {{ 'concorde' if m.matches.pere else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.pere.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Père</span>
                             <div class="field-value">{{ m.details.pere2 }}</div>
                         </div>
-                        {% if m.other_person.pere and not m.my_person.pere %}
+                        {% if m.field_info.pere.show_actions %}
                             <form method="POST" action="{{ url_for('copier_parent_correspondance') }}" style="margin-left: 10px;">
                                 <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
                                 <input type="hidden" name="target_parent_id" value="{{ m.other_person.pere.id }}">
                                 <input type="hidden" name="role" value="pere">
                                 <button type="submit" class="btn-copy-field" style="background: #16a34a;" title="Créer ce père dans mon arbre">👨‍👦 Ajouter ce père</button>
                             </form>
-                        {% elif m.matches.pere %}
+                        {% elif m.field_info.pere.is_conforme and m.other_person.pere %}
                             <span class="badge-recupere">✓ Conforme</span>
                         {% endif %}
                     </div>
 
                     <!-- Mère -->
-                    <div class="field-row {{ 'concorde' if m.matches.mere else 'differe' }}">
+                    <div class="field-row {{ 'concorde' if m.field_info.mere.is_conforme else 'differe' }}">
                         <div style="flex: 1;">
                             <span class="field-label">Mère</span>
                             <div class="field-value">{{ m.details.mere2 }}</div>
                         </div>
-                        {% if m.other_person.mere and not m.my_person.mere %}
+                        {% if m.field_info.mere.show_actions %}
                             <form method="POST" action="{{ url_for('copier_parent_correspondance') }}" style="margin-left: 10px;">
                                 <input type="hidden" name="my_person_id" value="{{ m.my_person.id }}">
                                 <input type="hidden" name="target_parent_id" value="{{ m.other_person.mere.id }}">
                                 <input type="hidden" name="role" value="mere">
                                 <button type="submit" class="btn-copy-field" style="background: #16a34a;" title="Créer cette mère dans mon arbre">👩‍👦 Ajouter cette mère</button>
                             </form>
-                        {% elif m.matches.mere %}
+                        {% elif m.field_info.mere.is_conforme and m.other_person.mere %}
                             <span class="badge-recupere">✓ Conforme</span>
                         {% endif %}
                     </div>
