@@ -284,7 +284,7 @@ class ValeurRejetee(db.Model):
     personne = db.relationship('Personne', backref='valeurs_rejetees')
 
 
-def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lieu_union=None, user_id=None):
+def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lieu_union=None, user_id=None, notes=None):
     if not c1_id and not c2_id:
         return None
 
@@ -319,6 +319,8 @@ def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lie
             existing.lieu_union = lieu_union
         if type_union and existing.type_union == 'mariage' and type_union != 'mariage':
             existing.type_union = type_union
+        if notes and not existing.notes:
+            existing.notes = notes
         return existing
 
     new_u = Union(
@@ -327,7 +329,8 @@ def get_or_create_union(c1_id, c2_id, type_union='mariage', date_union=None, lie
         conjoint2_id=c2_id,
         type_union=type_union or 'mariage',
         date_union=date_union,
-        lieu_union=lieu_union
+        lieu_union=lieu_union,
+        notes=notes
     )
     db.session.add(new_u)
     db.session.flush()
@@ -1002,10 +1005,13 @@ KEYWORDS_FR_TO_EN = {
 }
 
 def convert_gedcom_date_to_french(date_str):
-    """Convertit une date GEDCOM (10 MAR 1910, ABT 1945) en français lisible (10 mars 1910, vers 1945)."""
+    """Convertit une date GEDCOM (10 MAR 1910, ABT 1945, (vers 1900)) en français lisible."""
     if not date_str:
         return ''
-    tokens = date_str.strip().split()
+    raw = str(date_str).strip()
+    if raw.startswith('(') and raw.endswith(')'):
+        return raw[1:-1].strip()
+    tokens = raw.split()
     res = []
     for t in tokens:
         u = t.upper()
@@ -1021,33 +1027,55 @@ def convert_gedcom_date_to_french(date_str):
             res.append(t)
     return ' '.join(res)
 
+GEDCOM_MONTHS_ORDER = ['', 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+
 def convert_french_date_to_gedcom(date_str):
-    """Convertit une date française (10 mars 1910, vers 1945) au format GEDCOM standard (10 MAR 1910, ABT 1945)."""
+    """Convertit une date en texte libre en format standard GEDCOM 5.5.1.
+    Si non interprétable, l'encadre entre parenthèses (date phrase GEDCOM)."""
     if not date_str:
         return ''
-    tokens = date_str.strip().split()
-    res = []
-    for t in tokens:
-        l = t.lower().rstrip('.')
-        u = t.upper()
-        if l in KEYWORDS_FR_TO_EN:
-            res.append(KEYWORDS_FR_TO_EN[l])
-        elif l == 'entre':
-            res.append('BET')
-        elif l == 'et':
-            res.append('AND')
-        elif l in MONTHS_FR_TO_EN:
-            res.append(MONTHS_FR_TO_EN[l])
-        elif u in KEYWORDS_EN_TO_FR or u in MONTHS_EN_TO_FR:
-            res.append(u)
+    raw = str(date_str).strip()
+    norm = normalize_text(raw)
+    prefix = ''
+    if re.search(r'\b(vers|environ|env|ca|circa|autour|approx)\b', norm):
+        prefix = 'ABT '
+    elif re.search(r'\bavant\b', norm):
+        prefix = 'BEF '
+    elif re.search(r'\b(apres|après)\b', norm):
+        prefix = 'AFT '
+
+    parsed = parse_fuzzy_date(raw)
+    if parsed and parsed.get('year'):
+        year = parsed['year']
+        month = parsed.get('month')
+        day = parsed.get('day')
+        prec = parsed.get('precision')
+        if prec == 'exact' and day and month:
+            return f'{prefix}{day} {GEDCOM_MONTHS_ORDER[month]} {year}'
+        elif prec == 'month' and month:
+            return f'{prefix}{GEDCOM_MONTHS_ORDER[month]} {year}'
         else:
-            res.append(t)
-    return ' '.join(res)
+            return f'{prefix}{year}'
+
+    if raw.startswith('(') and raw.endswith(')'):
+        return raw
+    return f'({raw})'
+
+
+def format_gedcom_note(level, text):
+    """Formate une note GEDCOM multiligne avec balises CONT."""
+    if not text:
+        return []
+    lines = str(text).replace('\r\n', '\n').replace('\r', '\n').split('\n')
+    res = [f"{level} NOTE {lines[0]}"]
+    for l in lines[1:]:
+        res.append(f"{level + 1} CONT {l}")
+    return res
 
 
 def parse_and_import_gedcom(filepath, user_id=None):
-    """Analyse un fichier GEDCOM (.ged) avec la bibliothèque python-gedcom
-    et importe personnes, filiations et unions dans SQLite pour un utilisateur."""
+    """Analyse un fichier GEDCOM (.ged) avec python-gedcom
+    et importe personnes, filiations, unions et sources dans SQLite pour un utilisateur."""
     if user_id is None:
         user_id = current_user.id if current_user.is_authenticated else 1
 
@@ -1055,15 +1083,54 @@ def parse_and_import_gedcom(filepath, user_id=None):
     from gedcom.element.individual import IndividualElement
     from gedcom.element.family import FamilyElement
 
-    # 1. Lecture du fichier avec python-gedcom (strict=False pour tolérer les variations de format)
+    # 1. Lecture du fichier avec python-gedcom
     gedcom_parser = Parser()
     gedcom_parser.parse_file(filepath, False)
-
     root_elements = gedcom_parser.get_root_child_elements()
 
-    # 2. Création des Personnes à partir des enregistrements INDI
+    # 2. Catalogue préalable des sources de premier niveau (0 @S... SOUR)
+    sources_catalog = {}
+    for element in root_elements:
+        if element.get_tag() == 'SOUR':
+            pointer = element.get_pointer()
+            if not pointer:
+                continue
+            titre = ''
+            reference = ''
+            date_consult = ''
+            notes_lines = []
+            for child in element.get_child_elements():
+                tag = child.get_tag()
+                if tag == 'TITL':
+                    titre = child.get_value() or ''
+                elif tag in ['REFN', 'REPO']:
+                    reference = child.get_value() or ''
+                elif tag == 'DATA':
+                    for sub in child.get_child_elements():
+                        if sub.get_tag() == 'DATE':
+                            date_consult = sub.get_value() or ''
+                elif tag == 'NOTE':
+                    notes_lines.append(child.get_value() or '')
+                    for sub in child.get_child_elements():
+                        if sub.get_tag() == 'CONT':
+                            notes_lines.append(sub.get_value() or '')
+                        elif sub.get_tag() == 'CONC':
+                            if notes_lines:
+                                notes_lines[-1] += (sub.get_value() or '')
+                            else:
+                                notes_lines.append(sub.get_value() or '')
+
+            sources_catalog[pointer] = {
+                'titre': titre.strip() or 'Source GEDCOM',
+                'reference': reference.strip() or None,
+                'date_consultation': convert_gedcom_date_to_french(date_consult) if date_consult else None,
+                'notes': '\n'.join(notes_lines).strip() or None
+            }
+
+    # 3. Création des Personnes à partir des enregistrements INDI
     gedcom_map = {}  # pointer GEDCOM (@I1@) -> id en base
     nb_personnes = 0
+    nb_sources = 0
 
     for element in root_elements:
         if not isinstance(element, IndividualElement):
@@ -1076,8 +1143,35 @@ def parse_and_import_gedcom(filepath, user_id=None):
             (prenom, nom) = element.get_name()
         except Exception:
             prenom, nom = 'Inconnu', 'Inconnu'
-        prenom = prenom.strip() or 'Inconnu'
-        nom = nom.strip() or 'Inconnu'
+        prenom = (prenom or '').strip()
+        nom = (nom or '').strip()
+
+        # Si le nom de famille était sans slash dans le GEDCOM (ex. 'Jean Dupont' dans prenom)
+        if not nom and prenom:
+            parts = prenom.rsplit(' ', 1)
+            if len(parts) == 2:
+                prenom, nom = parts[0], parts[1]
+            else:
+                nom = prenom
+
+        prenom = prenom or 'Inconnu'
+        nom = nom or 'Inconnu'
+
+        # Détection du nom de jeune fille via sous-balise _MARNM sous NAME
+        nom_jeune_fille = None
+        for child in element.get_child_elements():
+            if child.get_tag() == 'NAME':
+                for sub in child.get_child_elements():
+                    if sub.get_tag() == '_MARNM' and sub.get_value():
+                        # Le nom extrait dans /.../ est le nom de naissance
+                        nom_jeune_fille = nom
+                        nom = sub.get_value().strip()
+
+        # Nettoyage des slashes résiduels
+        nom = nom.replace('/', '').strip()
+        prenom = prenom.replace('/', '').strip()
+        if nom_jeune_fille:
+            nom_jeune_fille = nom_jeune_fille.replace('/', '').strip()
 
         # Sexe
         try:
@@ -1105,24 +1199,77 @@ def parse_and_import_gedcom(filepath, user_id=None):
         deat_date_fr = convert_gedcom_date_to_french(deat_date)
         statut_vital = 'décédé' if deat_date_fr or deat_plac else 'inconnu'
 
+        # Profession (OCCU)
+        profession = None
+        for child in element.get_child_elements():
+            if child.get_tag() == 'OCCU':
+                profession = (child.get_value() or '').strip() or None
+                break
+
+        # Notes (NOTE avec CONT/CONC)
+        notes_lines = []
+        for child in element.get_child_elements():
+            if child.get_tag() == 'NOTE':
+                notes_lines.append(child.get_value() or '')
+                for sub in child.get_child_elements():
+                    if sub.get_tag() == 'CONT':
+                        notes_lines.append(sub.get_value() or '')
+                    elif sub.get_tag() == 'CONC':
+                        if notes_lines:
+                            notes_lines[-1] += (sub.get_value() or '')
+                        else:
+                            notes_lines.append(sub.get_value() or '')
+        person_notes = '\n'.join(notes_lines).strip() or None
+
         p = Personne(
             user_id=user_id,
             nom=nom,
             prenom=prenom,
+            nom_jeune_fille=nom_jeune_fille,
             sexe=sexe,
+            profession=profession,
             statut_vital=statut_vital,
             confidentialite='publique',
             date_naissance=birt_date_fr,
             lieu_naissance=birt_plac,
             date_deces=deat_date_fr,
-            lieu_deces=deat_plac
+            lieu_deces=deat_plac,
+            notes=person_notes
         )
         db.session.add(p)
         db.session.flush()  # Récupère p.id immédiatement
         gedcom_map[pointer] = p.id
         nb_personnes += 1
 
-    # 3. Création des filiations et des unions d'après les enregistrements FAM
+        # Sources rattachées à la personne (SOUR)
+        for child in element.get_child_elements():
+            if child.get_tag() == 'SOUR':
+                sour_val = (child.get_value() or '').strip()
+                if sour_val in sources_catalog:
+                    s_data = sources_catalog[sour_val]
+                    s_obj = Source(
+                        user_id=user_id,
+                        personne_id=p.id,
+                        titre=s_data['titre'],
+                        reference=s_data['reference'],
+                        date_consultation=s_data['date_consultation'],
+                        notes=s_data['notes']
+                    )
+                    db.session.add(s_obj)
+                    nb_sources += 1
+                elif sour_val and not sour_val.startswith('@'):
+                    s_obj = Source(
+                        user_id=user_id,
+                        personne_id=p.id,
+                        titre=sour_val,
+                        reference=None,
+                        date_consultation=None,
+                        notes=None
+                    )
+                    db.session.add(s_obj)
+                    nb_sources += 1
+
+    # 4. Création des filiations et des unions d'après les enregistrements FAM
     nb_filiations = 0
     nb_unions = 0
 
@@ -1130,7 +1277,7 @@ def parse_and_import_gedcom(filepath, user_id=None):
         if not isinstance(element, FamilyElement):
             continue
 
-        # Récupérer les membres de la famille via la bibliothèque
+        # Récupérer les conjoints
         try:
             husbands = gedcom_parser.get_family_members(element, "HUSB")
             husb_pointer = husbands[0].get_pointer() if husbands else None
@@ -1143,6 +1290,18 @@ def parse_and_import_gedcom(filepath, user_id=None):
         except Exception:
             wife_pointer = None
 
+        if not husb_pointer:
+            for c in element.get_child_elements():
+                if c.get_tag() == 'HUSB':
+                    husb_pointer = (c.get_value() or '').strip()
+                    break
+
+        if not wife_pointer:
+            for c in element.get_child_elements():
+                if c.get_tag() == 'WIFE':
+                    wife_pointer = (c.get_value() or '').strip()
+                    break
+
         try:
             children = gedcom_parser.get_family_members(element, "CHIL")
         except Exception:
@@ -1151,9 +1310,10 @@ def parse_and_import_gedcom(filepath, user_id=None):
         husb_db_id = gedcom_map.get(husb_pointer) if husb_pointer else None
         wife_db_id = gedcom_map.get(wife_pointer) if wife_pointer else None
 
-        # Données du mariage (parcourir les sous-éléments de FAM)
+        # Données du mariage et notes de l'union
         marr_date = ''
         marr_plac = ''
+        fam_notes_lines = []
         for child_el in element.get_child_elements():
             if child_el.get_tag() == 'MARR':
                 for marr_child in child_el.get_child_elements():
@@ -1161,8 +1321,19 @@ def parse_and_import_gedcom(filepath, user_id=None):
                         marr_date = marr_child.get_value() or ''
                     elif marr_child.get_tag() == 'PLAC':
                         marr_plac = marr_child.get_value() or ''
+            elif child_el.get_tag() == 'NOTE':
+                fam_notes_lines.append(child_el.get_value() or '')
+                for sub in child_el.get_child_elements():
+                    if sub.get_tag() == 'CONT':
+                        fam_notes_lines.append(sub.get_value() or '')
+                    elif sub.get_tag() == 'CONC':
+                        if fam_notes_lines:
+                            fam_notes_lines[-1] += (sub.get_value() or '')
+                        else:
+                            fam_notes_lines.append(sub.get_value() or '')
 
         marr_date_fr = convert_gedcom_date_to_french(marr_date)
+        fam_notes = '\n'.join(fam_notes_lines).strip() or None
 
         # Création ou récupération de l'union
         if husb_db_id or wife_db_id:
@@ -1172,13 +1343,23 @@ def parse_and_import_gedcom(filepath, user_id=None):
                 type_union='mariage',
                 date_union=marr_date_fr,
                 lieu_union=marr_plac,
-                user_id=user_id
+                user_id=user_id,
+                notes=fam_notes
             )
             nb_unions += 1
 
+            # Lier les enfants
+            child_pointers = []
             for child_element in children:
-                child_pointer = child_element.get_pointer()
-                child_db_id = gedcom_map.get(child_pointer)
+                child_pointers.append(child_element.get_pointer())
+            for c in element.get_child_elements():
+                if c.get_tag() == 'CHIL':
+                    c_ptr = (c.get_value() or '').strip()
+                    if c_ptr and c_ptr not in child_pointers:
+                        child_pointers.append(c_ptr)
+
+            for child_ptr in child_pointers:
+                child_db_id = gedcom_map.get(child_ptr)
                 if child_db_id:
                     child = db.session.get(Personne, child_db_id)
                     if child:
@@ -1187,7 +1368,7 @@ def parse_and_import_gedcom(filepath, user_id=None):
 
     db.session.commit()
 
-    return nb_personnes, nb_filiations, nb_unions
+    return nb_personnes, nb_filiations, nb_unions, nb_sources
 
 
 # --- ROUTES AUTHENTIFICATION ---
@@ -1255,8 +1436,7 @@ def admin_required(f):
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if not current_user.is_authenticated or not getattr(current_user, 'is_admin', False):
-            flash("Accès refusé : cet espace est réservé aux administrateurs.", "danger")
-            return redirect(url_for('home'))
+            abort(403)
         return f(*args, **kwargs)
     return decorated_function
 
@@ -1320,6 +1500,21 @@ def admin_user_personnes(user_id):
     target_user = User.query.get_or_404(user_id)
     personnes = Personne.query.filter_by(user_id=target_user.id).order_by(Personne.nom, Personne.prenom).all()
     return render_template('personnes.html', personnes=personnes, admin_view_user=target_user)
+
+
+@app.route('/admin/user/<int:user_id>/export')
+@login_required
+@admin_required
+def admin_user_export_gedcom(user_id):
+    target_user = User.query.get_or_404(user_id)
+    masquer_vivants = request.args.get('masquer_vivants') in ['1', 'true', 'True', 'on']
+    gedcom_data = generate_gedcom_content(user_id=target_user.id, masquer_vivants=masquer_vivants)
+    filename = datetime.now().strftime(f'famiya-user{target_user.id}-%Y-%m-%d.ged')
+    return Response(
+        gedcom_data,
+        mimetype='application/x-gedcom; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
+    )
 
 
 @app.route('/admin/user/<int:user_id>/personne/<int:personne_id>')
@@ -2806,7 +3001,7 @@ def importer_gedcom():
             return render_template('import.html', form=form)
 
         try:
-            nb_p, nb_f, nb_u = parse_and_import_gedcom(temp_path, user_id=current_user.id)
+            nb_p, nb_f, nb_u, nb_s = parse_and_import_gedcom(temp_path, user_id=current_user.id)
         except Exception as e:
             if os.path.exists(temp_path):
                 os.remove(temp_path)
@@ -2816,12 +3011,12 @@ def importer_gedcom():
         if os.path.exists(temp_path):
             os.remove(temp_path)
 
-        return render_template('import_result.html', nb_personnes=nb_p, nb_filiations=nb_f, nb_unions=nb_u)
+        return render_template('import_result.html', nb_personnes=nb_p, nb_filiations=nb_f, nb_unions=nb_u, nb_sources=nb_s)
 
     return render_template('import.html', form=form)
 
 
-def generate_gedcom_content(user_id=None):
+def generate_gedcom_content(user_id=None, masquer_vivants=False):
     """Génère une chaîne au format GEDCOM 5.5.1 contenant l'ensemble des données d'un utilisateur."""
     if user_id is None:
         user_id = current_user.id if current_user.is_authenticated else 1
@@ -2837,6 +3032,7 @@ def generate_gedcom_content(user_id=None):
 
     personnes = Personne.query.filter_by(user_id=user_id).order_by(Personne.id).all()
     unions = Union.query.filter_by(user_id=user_id).order_by(Union.id).all()
+    sources = Source.query.filter_by(user_id=user_id).order_by(Source.id).all()
 
     fam_dict = {}
     fam_counter = 1
@@ -2855,48 +3051,49 @@ def generate_gedcom_content(user_id=None):
         elif c2 and c2.sexe == 'F':
             wife_id = c2.id
             husb_id = c1.id if c1 else None
+        elif c1 and c1.sexe == 'M':
+            husb_id = c1.id
+            wife_id = c2.id if c2 else None
+        elif c2 and c2.sexe == 'M':
+            husb_id = c2.id
+            wife_id = c1.id if c1 else None
         else:
             husb_id = c1.id if c1 else None
             wife_id = c2.id if c2 else None
 
-        key = (husb_id, wife_id)
-        if key not in fam_dict:
-            fam_dict[key] = {
-                'id': f'F{fam_counter}',
-                'husb_id': husb_id,
-                'wife_id': wife_id,
-                'marr_date': u.date_union,
-                'marr_plac': u.lieu_union,
-                'children': []
-            }
-            fam_counter += 1
+        fid = f"F{fam_counter}"
+        fam_counter += 1
+        fam_dict[u.id] = {
+            'id': fid,
+            'husb_id': husb_id,
+            'wife_id': wife_id,
+            'marr_date': u.date_union,
+            'marr_plac': u.lieu_union,
+            'notes': u.notes,
+            'children': []
+        }
 
-    # 2. Associer les enfants d'après pere_id / mere_id
+    # 2. Associer les enfants d'après union_parentale_id ou pere_id / mere_id
     for p in personnes:
-        if p.pere_id or p.mere_id:
-            key = (p.pere_id, p.mere_id)
-            if key not in fam_dict:
-                inv_key = (p.mere_id, p.pere_id)
-                if inv_key in fam_dict:
-                    key = inv_key
-                else:
-                    fam_dict[key] = {
-                        'id': f'F{fam_counter}',
-                        'husb_id': p.pere_id,
-                        'wife_id': p.mere_id,
-                        'marr_date': None,
-                        'marr_plac': None,
-                        'children': []
-                    }
-                    fam_counter += 1
-            if p.id not in fam_dict[key]['children']:
-                fam_dict[key]['children'].append(p.id)
+        if p.union_parentale_id and p.union_parentale_id in fam_dict:
+            if p.id not in fam_dict[p.union_parentale_id]['children']:
+                fam_dict[p.union_parentale_id]['children'].append(p.id)
+        elif p.pere_id or p.mere_id:
+            found_uid = None
+            for uid, f_info in fam_dict.items():
+                if (f_info['husb_id'] == p.pere_id and f_info['wife_id'] == p.mere_id) or \
+                   (f_info['husb_id'] == p.mere_id and f_info['wife_id'] == p.pere_id):
+                    found_uid = uid
+                    break
+            if found_uid:
+                if p.id not in fam_dict[found_uid]['children']:
+                    fam_dict[found_uid]['children'].append(p.id)
 
     # Maps pour associer les identifiants de familles aux individus
     famc_map = {}
     fams_map = {}
 
-    for key, fam in fam_dict.items():
+    for uid, fam in fam_dict.items():
         fid = fam['id']
         if fam['husb_id']:
             fams_map.setdefault(fam['husb_id'], []).append(fid)
@@ -2908,39 +3105,61 @@ def generate_gedcom_content(user_id=None):
     # 3. Écrire les individus (INDI)
     for p in personnes:
         lines.append(f"0 @I{p.id}@ INDI")
-        nom_clean = (p.nom or 'Inconnu').strip()
-        prenom_clean = (p.prenom or 'Inconnu').strip()
-        lines.append(f"1 NAME {prenom_clean} /{nom_clean}/")
+        is_anonymized = masquer_vivants and (p.is_private or is_personne_contemporaine(p))
 
-        if p.sexe:
-            sexe_code = p.sexe.strip().upper()[:1]
-            if sexe_code in ['M', 'F']:
-                lines.append(f"1 SEX {sexe_code}")
+        if is_anonymized:
+            lines.append("1 NAME Privé /PRIVÉ/")
+            sexe_code = (p.sexe or '').strip().upper()[:1]
+            lines.append(f"1 SEX {sexe_code if sexe_code in ['M', 'F'] else 'U'}")
+        else:
+            prenom_clean = (p.prenom or 'Inconnu').strip()
+            nom_clean = (p.nom or 'Inconnu').strip()
 
-        if p.date_naissance or p.lieu_naissance:
-            lines.append("1 BIRT")
-            if p.date_naissance:
-                date_ged = convert_french_date_to_gedcom(p.date_naissance)
-                lines.append(f"2 DATE {date_ged}")
-            if p.lieu_naissance:
-                lines.append(f"2 PLAC {p.lieu_naissance}")
+            if p.nom_jeune_fille and p.nom_jeune_fille.strip() and p.nom_jeune_fille.strip() != nom_clean:
+                lines.append(f"1 NAME {prenom_clean} /{p.nom_jeune_fille.strip()}/")
+                lines.append(f"2 _MARNM {nom_clean}")
+            else:
+                lines.append(f"1 NAME {prenom_clean} /{nom_clean}/")
 
-        if p.date_deces or p.lieu_deces or p.statut_vital == 'décédé':
-            lines.append("1 DEAT")
-            if p.date_deces:
-                date_ged = convert_french_date_to_gedcom(p.date_deces)
-                lines.append(f"2 DATE {date_ged}")
-            if p.lieu_deces:
-                lines.append(f"2 PLAC {p.lieu_deces}")
+            if p.sexe:
+                sexe_code = p.sexe.strip().upper()[:1]
+                lines.append(f"1 SEX {sexe_code if sexe_code in ['M', 'F'] else 'U'}")
+            else:
+                lines.append("1 SEX U")
+
+            if p.date_naissance or p.lieu_naissance:
+                lines.append("1 BIRT")
+                if p.date_naissance:
+                    date_ged = convert_french_date_to_gedcom(p.date_naissance)
+                    lines.append(f"2 DATE {date_ged}")
+                if p.lieu_naissance:
+                    lines.append(f"2 PLAC {p.lieu_naissance.strip()}")
+
+            if p.date_deces or p.lieu_deces or p.statut_vital in ['décédé', 'decede']:
+                lines.append("1 DEAT")
+                if p.date_deces:
+                    date_ged = convert_french_date_to_gedcom(p.date_deces)
+                    lines.append(f"2 DATE {date_ged}")
+                if p.lieu_deces:
+                    lines.append(f"2 PLAC {p.lieu_deces.strip()}")
+
+            if p.profession:
+                lines.append(f"1 OCCU {p.profession.strip()}")
+
+            if p.notes:
+                for nl in format_gedcom_note(1, p.notes):
+                    lines.append(nl)
+
+            for s in p.sources:
+                lines.append(f"1 SOUR @S{s.id}@")
 
         for fid in famc_map.get(p.id, []):
             lines.append(f"1 FAMC @{fid}@")
-
         for fid in fams_map.get(p.id, []):
             lines.append(f"1 FAMS @{fid}@")
 
     # 4. Écrire les familles (FAM)
-    for key, fam in fam_dict.items():
+    for uid, fam in fam_dict.items():
         lines.append(f"0 @{fam['id']}@ FAM")
         if fam['husb_id']:
             lines.append(f"1 HUSB @I{fam['husb_id']}@")
@@ -2954,7 +3173,33 @@ def generate_gedcom_content(user_id=None):
                 date_ged = convert_french_date_to_gedcom(fam['marr_date'])
                 lines.append(f"2 DATE {date_ged}")
             if fam['marr_plac']:
-                lines.append(f"2 PLAC {fam['marr_plac']}")
+                lines.append(f"2 PLAC {fam['marr_plac'].strip()}")
+        if fam.get('notes'):
+            for nl in format_gedcom_note(1, fam['notes']):
+                lines.append(nl)
+
+    # 5. Écrire les sources (SOUR)
+    for s in sources:
+        p_owner = db.session.get(Personne, s.personne_id) if s.personne_id else None
+        if masquer_vivants and p_owner and (p_owner.is_private or is_personne_contemporaine(p_owner)):
+            continue
+
+        lines.append(f"0 @S{s.id}@ SOUR")
+        lines.append(f"1 TITL {s.titre.strip()}")
+        if s.reference:
+            lines.append(f"1 REFN {s.reference.strip()}")
+        if s.date_consultation:
+            lines.append("1 DATA")
+            lines.append(f"2 DATE {convert_french_date_to_gedcom(s.date_consultation)}")
+
+        source_notes = s.notes or ""
+        if s.documents:
+            doc_names = ", ".join(d.nom_original for d in s.documents)
+            doc_line = f"Documents rattachés : {doc_names}"
+            source_notes = f"{source_notes}\n{doc_line}".strip() if source_notes else doc_line
+        if source_notes:
+            for nl in format_gedcom_note(1, source_notes):
+                lines.append(nl)
 
     lines.append("0 TRLR")
     return "\n".join(lines)
@@ -2964,11 +3209,13 @@ def generate_gedcom_content(user_id=None):
 @app.route('/export')
 @login_required
 def exporter_gedcom():
-    gedcom_data = generate_gedcom_content(user_id=current_user.id)
+    masquer_vivants = request.args.get('masquer_vivants') in ['1', 'true', 'True', 'on']
+    gedcom_data = generate_gedcom_content(user_id=current_user.id, masquer_vivants=masquer_vivants)
+    filename = datetime.now().strftime('famiya-%Y-%m-%d.ged')
     return Response(
         gedcom_data,
-        mimetype='application/x-gedcom',
-        headers={'Content-Disposition': 'attachment; filename=famiya_export.ged'}
+        mimetype='application/x-gedcom; charset=utf-8',
+        headers={'Content-Disposition': f'attachment; filename="{filename}"'}
     )
 
 # Route : Vider un arbre (Accès réservé aux administrateurs)

@@ -20,6 +20,9 @@
                 <li>👤 <strong>Personnes créées :</strong> {{ nb_personnes }}</li>
                 <li>🔗 <strong>Liens de filiation (Parents) :</strong> {{ nb_filiations }}</li>
                 <li>💍 <strong>Unions / Mariages créés :</strong> {{ nb_unions }}</li>
+                {% if nb_sources is defined %}
+                <li>📜 <strong>Sources créées :</strong> {{ nb_sources }}</li>
+                {% endif %}
             </ul>
         </div>
 

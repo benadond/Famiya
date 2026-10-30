@@ -648,7 +648,8 @@
                             <span id="fullscreen-toolbar-icon">⛶</span> <span id="fullscreen-toolbar-text">Plein écran (F11)</span>
                         </button>
                         <a href="{{ url_for('ajouter_personne') }}" class="btn btn-primary" style="padding: 4px 10px; font-size: 0.8rem;">+ Ajouter</a>
-                        <a href="{{ url_for('importer_gedcom') }}" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.8rem;">📥 GEDCOM</a>
+                        <a href="{{ url_for('importer_gedcom') }}" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.8rem;">📥 Importer</a>
+                        <button type="button" class="btn btn-secondary" onclick="openExportModal()" style="padding: 4px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;">📤 Exporter</button>
                     </div>
                 </div>
 
@@ -1357,6 +1358,46 @@
                 console.error("Erreur resetZoom:", e);
             }
         }
+
+        function openExportModal() {
+            var m = document.getElementById('modal-export-gedcom');
+            if (m) m.style.display = 'flex';
+        }
+
+        function closeExportModal() {
+            var m = document.getElementById('modal-export-gedcom');
+            if (m) m.style.display = 'none';
+        }
     </script>
+
+    <!-- Modal Export GEDCOM -->
+    <div id="modal-export-gedcom" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 99999; align-items: center; justify-content: center; padding: 20px;">
+        <div style="background: #1e293b; border: 1px solid #334155; border-radius: 16px; max-width: 500px; width: 100%; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h3 style="margin: 0; color: #ffffff; font-size: 1.25rem; display: flex; align-items: center; gap: 8px;">
+                    <span>📤</span> Exporter au format GEDCOM
+                </h3>
+                <button type="button" onclick="closeExportModal()" style="background: transparent; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer; line-height: 1;">&times;</button>
+            </div>
+            <p style="color: #94a3b8; font-size: 0.95rem; line-height: 1.5; margin-bottom: 20px;">
+                Téléchargez l'ensemble de votre arbre au format standard <strong>GEDCOM 5.5.1</strong> (compatible Geneanet, Filae, Gramps, MyHeritage).
+            </p>
+            <form action="{{ url_for('exporter_gedcom') }}" method="GET">
+                <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; color: #e2e8f0; font-size: 0.95rem; background: #0f172a; padding: 12px 16px; border-radius: 8px; border: 1px solid #334155; margin-bottom: 20px;">
+                    <input type="checkbox" name="masquer_vivants" value="1" style="width: 18px; height: 18px; margin-top: 2px; accent-color: #0284c7;">
+                    <span>
+                        <strong>Masquer les personnes privées ou vivantes</strong><br>
+                        <small style="color: #94a3b8;">Remplace leurs données personnelles par "Privé" pour partager votre généalogie en toute sécurité.</small>
+                    </span>
+                </label>
+                <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                    <button type="button" onclick="closeExportModal()" class="btn btn-secondary" style="padding: 8px 16px;">Annuler</button>
+                    <button type="submit" onclick="closeExportModal()" class="btn btn-primary" style="padding: 8px 16px; display: inline-flex; align-items: center; gap: 6px;">
+                        <span>💾</span> Télécharger .ged
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>

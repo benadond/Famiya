@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Importer un fichier GEDCOM - Famiya</title>
+    <title>Import / Export GEDCOM - Famiya</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16x16.png') }}">
@@ -11,7 +11,7 @@
 </head>
 <body>
     <div class="container container-medium">
-        {% set page_subtitle = 'Importer un fichier généalogique GEDCOM (.ged)' %}
+        {% set page_subtitle = 'Import / Export GEDCOM' %}
         {% include 'header.html' %}
 
         {% with messages = get_flashed_messages(with_categories=true) %}
@@ -22,7 +22,7 @@
             {% endif %}
         {% endwith %}
 
-        <form method="POST" enctype="multipart/form-data" class="card-details form-container">
+        <form id="import" method="POST" enctype="multipart/form-data" class="card-details form-container">
             {{ form.hidden_tag() }}
 
             <div class="form-group">
@@ -55,6 +55,26 @@
                 <a href="/personnes" class="btn btn-secondary">Annuler</a>
             </div>
         </form>
+
+        <div id="export" class="card-details" style="margin-top: 2rem;">
+            <h2 style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 8px;">
+                <span>📤</span> Exporter mon arbre généalogique
+            </h2>
+            <p style="color: #94a3b8; font-size: 0.95rem; line-height: 1.5; margin-bottom: 1.25rem;">
+                Téléchargez l'ensemble de votre arbre au format standard <strong>GEDCOM 5.5.1</strong> (compatible Geneanet, Filae, Gramps, MyHeritage).
+            </p>
+            <form action="{{ url_for('exporter_gedcom') }}" method="GET" style="display: flex; flex-direction: column; gap: 1rem;">
+                <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; color: #e2e8f0; font-size: 0.95rem;">
+                    <input type="checkbox" name="masquer_vivants" value="1" style="width: 18px; height: 18px; accent-color: #0284c7;">
+                    <span>Masquer les personnes privées ou vivantes (anonymisation sécurisée pour le partage)</span>
+                </label>
+                <div>
+                    <button type="submit" class="btn btn-secondary" style="display: inline-flex; align-items: center; gap: 8px;">
+                        <span>💾</span> Télécharger mon fichier .ged
+                    </button>
+                </div>
+            </form>
+        </div>
     </div>
 </body>
 </html>

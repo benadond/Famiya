@@ -327,6 +327,8 @@
                     <a href="{{ url_for('correspondances') }}" class="famiya-dropdown-item">🔗 Correspondances</a>
                     <a href="{{ url_for('liste_doublons') }}" class="famiya-dropdown-item">👯 Doublons</a>
                     <a href="{{ url_for('fusions_recentes') }}" class="famiya-dropdown-item">🕒 Fusions récentes</a>
+                    <a href="{{ url_for('importer_gedcom') }}#import" class="famiya-dropdown-item">📥 Importer un GEDCOM</a>
+                    <a href="{{ url_for('importer_gedcom') }}#export" class="famiya-dropdown-item">📤 Exporter mon GEDCOM</a>
                 </div>
             </div>
 
@@ -365,6 +367,8 @@
             <a href="{{ url_for('correspondances') }}" class="mobile-nav-link">🔗 Correspondances</a>
             <a href="{{ url_for('liste_doublons') }}" class="mobile-nav-link">👯 Doublons</a>
             <a href="{{ url_for('fusions_recentes') }}" class="mobile-nav-link">🕒 Fusions récentes</a>
+            <a href="{{ url_for('importer_gedcom') }}#import" class="mobile-nav-link">📥 Importer un GEDCOM</a>
+            <a href="{{ url_for('importer_gedcom') }}#export" class="mobile-nav-link">📤 Exporter mon GEDCOM</a>
 
             <div class="mobile-nav-separator"></div>
             <a href="{{ url_for('recherche_publique') }}" class="mobile-nav-link">🔍 Rechercher</a>

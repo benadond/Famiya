@@ -181,6 +181,15 @@
                                 <a href="{{ url_for('admin_user_personnes', user_id=u.id) }}" class="btn-sm-action" style="background: #0d9488; color: #ffffff;">
                                     📋 Personnes
                                 </a>
+                                {% if u.personnes|length > 0 %}
+                                    <a href="{{ url_for('admin_user_export_gedcom', user_id=u.id) }}" class="btn-sm-action" style="background: #6366f1; color: #ffffff;" title="Exporter l'arbre au format GEDCOM">
+                                        📤 GEDCOM
+                                    </a>
+                                {% else %}
+                                    <button type="button" class="btn-sm-action" disabled style="background: #334155; color: #64748b; cursor: not-allowed; opacity: 0.6;" title="Arbre vide (0 personne)">
+                                        📤 GEDCOM
+                                    </button>
+                                {% endif %}
 
                                 <form method="POST" action="{{ url_for('admin_vider_user_tree', user_id=u.id) }}" style="display: inline;" onsubmit="return confirm('⚠️ ATTENTION : Voulez-vous vraiment VIDER L\'ARBRE de l\'utilisateur {{ u.nom_affichage }} ({{ u.email }}) ?\n\nLe compte sera conservé mais toutes ses personnes et unions seront supprimées.');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
