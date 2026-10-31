@@ -265,6 +265,11 @@ class Personne(db.Model):
 
         return unique_unions
 
+    @property
+    def timeline(self):
+        from services.arbre import get_person_timeline
+        return get_person_timeline(self)
+
     def __repr__(self):
         return f'<Personne {self.prenom} {self.nom}>'
 

@@ -204,6 +204,47 @@
         padding: 0.6rem 0.85rem 0.2rem;
     }
 
+    /* ---- Header Tree Selector Badge (Coin supérieur) ---- */
+    .header-tree-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        background: var(--card-bg, #111726);
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        border-radius: 8px;
+        padding: 5px 10px;
+        transition: all 0.15s ease;
+    }
+
+    .header-tree-badge:hover, .header-tree-badge:focus-within {
+        border-color: #38bdf8;
+        box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);
+    }
+
+    .header-tree-icon {
+        font-size: 0.95rem;
+        line-height: 1;
+    }
+
+    .header-tree-select {
+        background: transparent;
+        color: #38bdf8;
+        border: none;
+        font-size: 0.85rem;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 0;
+        max-width: 220px;
+        text-overflow: ellipsis;
+        outline: none;
+        font-family: inherit;
+    }
+
+    .header-tree-select option {
+        background-color: #111726;
+        color: #f8fafc;
+    }
+
     /* ---- User bar — mobile compact ---- */
     .header-user-bar {
         display: flex;
@@ -235,6 +276,11 @@
 
         /* Hide desktop nav on mobile */
         .desktop-nav {
+            display: none;
+        }
+
+        /* Masquer le badge d'arbre en haut sur mobile (déjà dans le menu tiroir) */
+        .header-tree-badge {
             display: none;
         }
 
@@ -282,8 +328,24 @@
             </p>
         </div>
 
-        <!-- Right side: user info + hamburger -->
-        <div style="display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0;">
+        <!-- Right side (corner): tree selector + user info + hamburger -->
+        <div class="header-top-actions" style="display: flex; align-items: center; gap: 0.6rem; flex-shrink: 0;">
+            {% if current_user.is_authenticated and mes_arbres_membres %}
+                <form method="POST" action="{{ url_for('selectionner_arbre') }}" style="display: inline-flex; align-items: center; margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <div class="header-tree-badge" title="Changer d'arbre actif">
+                        <span class="header-tree-icon">🌳</span>
+                        <select name="arbre_id" onchange="this.form.submit()" class="header-tree-select" aria-label="Sélecteur d'arbre">
+                            {% for m in mes_arbres_membres %}
+                                <option value="{{ m.arbre_id }}" {% if arbre_courant and arbre_courant.id == m.arbre_id %}selected{% endif %}>
+                                    {{ m.arbre.nom }} ({{ m.role }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </form>
+            {% endif %}
+
             {% if current_user.is_authenticated %}
                 <div class="header-user-bar">
                     <span style="color: var(--text-primary, #f8fafc); font-weight: 600; white-space: nowrap;">👤 {{ current_user.nom_affichage }}</span>
@@ -315,38 +377,34 @@
         <a href="{{ url_for('home') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">Accueil</a>
 
         {% if current_user.is_authenticated %}
-            <!-- Sélecteur d'arbre desktop -->
-            {% if mes_arbres_membres %}
-                <form method="POST" action="{{ url_for('selectionner_arbre') }}" style="display: inline-flex; align-items: center; margin: 0;">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <select name="arbre_id" onchange="this.form.submit()" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.75rem; font-weight: 600; cursor: pointer; max-width: 250px; text-overflow: ellipsis; background-color: var(--card-bg, #111726); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" aria-label="Sélecteur d'arbre">
-                        {% for m in mes_arbres_membres %}
-                            <option value="{{ m.arbre_id }}" {% if arbre_courant and arbre_courant.id == m.arbre_id %}selected{% endif %}>
-                                🌳 {{ m.arbre.nom }} ({{ m.role }})
-                            </option>
-                        {% endfor %}
-                    </select>
-                </form>
-            {% endif %}
-
             <!-- Menu déroulant Mon arbre -->
             <div class="famiya-dropdown">
                 <button type="button" class="btn btn-secondary famiya-dropdown-trigger" onclick="toggleFamiyaDropdown(event)">
-                    🌳 {{ arbre_courant.nom if arbre_courant else 'Mon arbre' }} <span style="font-size: 0.75rem; color: var(--text-secondary, #94a3b8);">▾</span>
+                    🌳 Mon arbre <span style="font-size: 0.75rem; color: var(--text-secondary, #94a3b8);">▾</span>
                 </button>
                 <div class="famiya-dropdown-menu">
                     <a href="{{ url_for('arbre_vue') }}" class="famiya-dropdown-item">🌳 Voir l'arbre</a>
                     <a href="{{ url_for('liste_personnes') }}" class="famiya-dropdown-item">📋 Liste des personnes</a>
                     <a href="{{ url_for('recherche_mon_arbre') }}" class="famiya-dropdown-item">🔎 Rechercher dans mon arbre</a>
-                    <a href="{{ url_for('correspondances') }}" class="famiya-dropdown-item">🔗 Correspondances</a>
-                    <a href="{{ url_for('liste_doublons') }}" class="famiya-dropdown-item">👯 Doublons</a>
-                    <a href="{{ url_for('fusions_recentes') }}" class="famiya-dropdown-item">🕒 Fusions récentes</a>
-                    <a href="{{ url_for('importer_gedcom') }}#import" class="famiya-dropdown-item">📥 Importer un GEDCOM</a>
-                    <a href="{{ url_for('importer_gedcom') }}#export" class="famiya-dropdown-item">📤 Exporter mon GEDCOM</a>
+                    <a href="{{ url_for('chronologie') }}" class="famiya-dropdown-item">📅 Chronologie</a>
+                    <a href="{{ url_for('carte') }}" class="famiya-dropdown-item">🗺️ Carte des lieux</a>
+                    <a href="{{ url_for('importer_gedcom') }}" class="famiya-dropdown-item">🔄 Import / Export GEDCOM</a>
                     {% if peut_gerer_membres %}
                         <a href="{{ url_for('membres_arbre') }}" class="famiya-dropdown-item">👥 Membres de mon arbre</a>
                     {% endif %}
                     <a href="{{ url_for('arbres_partages') }}" class="famiya-dropdown-item">🤝 Mes arbres partagés</a>
+                </div>
+            </div>
+
+            <!-- Menu déroulant Correspondances & Doublons -->
+            <div class="famiya-dropdown">
+                <button type="button" class="btn btn-secondary famiya-dropdown-trigger" onclick="toggleFamiyaDropdown(event)">
+                    🔗 Correspondances & Doublons <span style="font-size: 0.75rem; color: var(--text-secondary, #94a3b8);">▾</span>
+                </button>
+                <div class="famiya-dropdown-menu">
+                    <a href="{{ url_for('correspondances') }}" class="famiya-dropdown-item">🔗 Correspondances inter-arbres</a>
+                    <a href="{{ url_for('liste_doublons') }}" class="famiya-dropdown-item">👯 Doublons internes</a>
+                    <a href="{{ url_for('fusions_recentes') }}" class="famiya-dropdown-item">🕒 Fusions récentes</a>
                 </div>
             </div>
 
@@ -412,15 +470,19 @@
             <a href="{{ url_for('arbre_vue') }}" class="mobile-nav-link">🌳 Voir l'arbre</a>
             <a href="{{ url_for('liste_personnes') }}" class="mobile-nav-link">📋 Liste des personnes</a>
             <a href="{{ url_for('recherche_mon_arbre') }}" class="mobile-nav-link">🔎 Rechercher dans mon arbre</a>
-            <a href="{{ url_for('correspondances') }}" class="mobile-nav-link">🔗 Correspondances</a>
-            <a href="{{ url_for('liste_doublons') }}" class="mobile-nav-link">👯 Doublons</a>
-            <a href="{{ url_for('fusions_recentes') }}" class="mobile-nav-link">🕒 Fusions récentes</a>
-            <a href="{{ url_for('importer_gedcom') }}#import" class="mobile-nav-link">📥 Importer un GEDCOM</a>
-            <a href="{{ url_for('importer_gedcom') }}#export" class="mobile-nav-link">📤 Exporter mon GEDCOM</a>
+            <a href="{{ url_for('chronologie') }}" class="mobile-nav-link">📅 Chronologie</a>
+            <a href="{{ url_for('carte') }}" class="mobile-nav-link">🗺️ Carte des lieux</a>
+            <a href="{{ url_for('importer_gedcom') }}" class="mobile-nav-link">🔄 Import / Export GEDCOM</a>
             {% if peut_gerer_membres %}
                 <a href="{{ url_for('membres_arbre') }}" class="mobile-nav-link">👥 Membres de mon arbre</a>
             {% endif %}
             <a href="{{ url_for('arbres_partages') }}" class="mobile-nav-link">🤝 Mes arbres partagés</a>
+
+            <div class="mobile-nav-separator"></div>
+            <div class="mobile-nav-section-label">Correspondances & Doublons</div>
+            <a href="{{ url_for('correspondances') }}" class="mobile-nav-link">🔗 Correspondances</a>
+            <a href="{{ url_for('liste_doublons') }}" class="mobile-nav-link">👯 Doublons internes</a>
+            <a href="{{ url_for('fusions_recentes') }}" class="mobile-nav-link">🕒 Fusions récentes</a>
 
             <div class="mobile-nav-separator"></div>
             <a href="{{ url_for('recherche_publique') }}" class="mobile-nav-link">🔍 Rechercher</a>
@@ -451,7 +513,13 @@
         event.stopPropagation();
         var container = event.currentTarget.closest('.famiya-dropdown');
         if (container) {
-            container.classList.toggle('open');
+            var wasOpen = container.classList.contains('open');
+            document.querySelectorAll('.famiya-dropdown.open').forEach(function(d) {
+                d.classList.remove('open');
+            });
+            if (!wasOpen) {
+                container.classList.add('open');
+            }
         }
     }
 

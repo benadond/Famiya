@@ -16,7 +16,7 @@ from forms import (
 from models import (
     CorrespondanceStatut, Document, FusionHistorique, Personne, Source, Union, ValeurRejetee,
 )
-from services.arbre import get_or_create_union
+from services.arbre import get_or_create_union, get_tree_chronology, get_tree_places
 from services.gedcom import generate_gedcom_content, parse_and_import_gedcom
 from services.permissions import (
     admin_required, arbre_courant, arbre_id_pour_user_id,
@@ -254,6 +254,28 @@ def register_routes(app):
         return render_template('recherche_mon_arbre.html', resultats=resultats,
                                q=request.args.get('q', ''), lieu=request.args.get('lieu', ''),
                                statut=statut, sexe=sexe, avec_source=avec_source)
+
+    @app.route('/chronologie')
+    @login_required
+    def chronologie():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        chrono_data = get_tree_chronology(arbre)
+        return render_template('chronologie.html', chrono=chrono_data, arbre=arbre)
+
+    @app.route('/carte')
+    @login_required
+    def carte():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        lieux = get_tree_places(arbre)
+        return render_template('carte.html', lieux=lieux, arbre=arbre)
 
     @app.route('/personne/<int:id>')
     @login_required

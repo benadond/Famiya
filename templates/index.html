@@ -154,9 +154,12 @@
     </style>
 </head>
 <body>
-    <div class="onboarding-wrapper">
+    <div class="container container-wide" style="padding-bottom: 0;">
         {% set page_subtitle = 'Premiers pas dans votre espace' %}
         {% include 'header.html' %}
+    </div>
+
+    <div class="onboarding-wrapper">
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}

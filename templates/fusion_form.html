@@ -169,10 +169,11 @@
     </style>
 </head>
 <body>
-    <div class="container container-wide" style="max-width: 900px; margin: 0 auto;">
+    <div class="container container-wide">
         {% set page_subtitle = '⚡ Fusionner deux fiches doublons' %}
         {% include 'header.html' %}
-        <div style="margin-bottom: 1.5rem; text-align: center;">
+        <div style="max-width: 900px; margin: 0 auto;">
+            <div style="margin-bottom: 1.5rem; text-align: center;">
             <h1 style="color: #ffffff; font-size: 1.8rem; font-weight: 800; margin-bottom: 0.5rem;">
                 ⚡ Fusionner deux fiches
             </h1>
@@ -402,6 +403,7 @@
 
         <div style="text-align: center; margin-top: 1.25rem;">
             <a href="{{ url_for('liste_doublons') }}" style="color: #94a3b8; text-decoration: none; font-size: 0.9rem;">← Annuler et revenir aux doublons</a>
+        </div>
         </div>
     </div>
 

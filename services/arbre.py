@@ -338,3 +338,288 @@ def creer_demo_par_defaut():
     )
     db.session.add_all([s1, s2])
     db.session.commit()
+
+
+def get_person_timeline(personne):
+    """Génère la chronologie ordonnée des événements de vie d'une personne."""
+    from services.scoring import parse_fuzzy_date
+    events = []
+
+    if personne.date_naissance or personne.lieu_naissance:
+        p_date = parse_fuzzy_date(personne.date_naissance)
+        events.append({
+            'type': 'naissance',
+            'titre': 'Naissance',
+            'date_str': personne.date_naissance or '',
+            'lieu': personne.lieu_naissance or '',
+            'annee': p_date['year'] if p_date else None,
+            'mois': p_date['month'] if p_date else 0,
+            'jour': p_date['day'] if p_date else 0,
+            'icone': '🌱',
+            'badge': 'Naissance',
+            'badge_color': '#10b981',
+            'ordre': 1
+        })
+
+    for u in personne.unions:
+        conjoint = u.conjoint2 if u.conjoint1_id == personne.id else u.conjoint1
+        conjoint_nom = f"{conjoint.prenom} {conjoint.nom}" if conjoint else "Conjoint inconnu"
+        p_date = parse_fuzzy_date(u.date_union)
+        type_u = (u.type_union or 'mariage').capitalize()
+        events.append({
+            'type': 'union',
+            'titre': f"{type_u} avec {conjoint_nom}",
+            'conjoint_id': conjoint.id if conjoint else None,
+            'conjoint_nom': conjoint_nom,
+            'date_str': u.date_union or '',
+            'lieu': u.lieu_union or '',
+            'annee': p_date['year'] if p_date else None,
+            'mois': p_date['month'] if p_date else 0,
+            'jour': p_date['day'] if p_date else 0,
+            'icone': '💍',
+            'badge': type_u,
+            'badge_color': '#f59e0b',
+            'ordre': 2
+        })
+
+    for enfant in personne.enfants:
+        if enfant.date_naissance or enfant.lieu_naissance:
+            p_date = parse_fuzzy_date(enfant.date_naissance)
+            events.append({
+                'type': 'enfant',
+                'titre': f"Naissance de {enfant.prenom} {enfant.nom}",
+                'personne_id': enfant.id,
+                'personne_nom': f"{enfant.prenom} {enfant.nom}",
+                'date_str': enfant.date_naissance or '',
+                'lieu': enfant.lieu_naissance or '',
+                'annee': p_date['year'] if p_date else None,
+                'mois': p_date['month'] if p_date else 0,
+                'jour': p_date['day'] if p_date else 0,
+                'icone': '👶',
+                'badge': 'Enfant',
+                'badge_color': '#38bdf8',
+                'ordre': 3
+            })
+
+    if personne.pere and (personne.pere.date_deces or personne.pere.lieu_deces):
+        p_date = parse_fuzzy_date(personne.pere.date_deces)
+        events.append({
+            'type': 'deces_parent',
+            'titre': f"Décès de son père {personne.pere.prenom} {personne.pere.nom}",
+            'personne_id': personne.pere.id,
+            'date_str': personne.pere.date_deces or '',
+            'lieu': personne.pere.lieu_deces or '',
+            'annee': p_date['year'] if p_date else None,
+            'mois': p_date['month'] if p_date else 0,
+            'jour': p_date['day'] if p_date else 0,
+            'icone': '🕯️',
+            'badge': 'Famille',
+            'badge_color': '#94a3b8',
+            'ordre': 4
+        })
+
+    if personne.mere and (personne.mere.date_deces or personne.mere.lieu_deces):
+        p_date = parse_fuzzy_date(personne.mere.date_deces)
+        events.append({
+            'type': 'deces_parent',
+            'titre': f"Décès de sa mère {personne.mere.prenom} {personne.mere.nom}",
+            'personne_id': personne.mere.id,
+            'date_str': personne.mere.date_deces or '',
+            'lieu': personne.mere.lieu_deces or '',
+            'annee': p_date['year'] if p_date else None,
+            'mois': p_date['month'] if p_date else 0,
+            'jour': p_date['day'] if p_date else 0,
+            'icone': '🕯️',
+            'badge': 'Famille',
+            'badge_color': '#94a3b8',
+            'ordre': 4
+        })
+
+    if personne.date_deces or personne.lieu_deces or (personne.statut_vital in ['decede', 'décédé']):
+        p_date = parse_fuzzy_date(personne.date_deces)
+        events.append({
+            'type': 'deces',
+            'titre': 'Décès',
+            'date_str': personne.date_deces or '',
+            'lieu': personne.lieu_deces or '',
+            'annee': p_date['year'] if p_date else None,
+            'mois': p_date['month'] if p_date else 0,
+            'jour': p_date['day'] if p_date else 0,
+            'icone': '🕯️',
+            'badge': 'Décès',
+            'badge_color': '#ef4444',
+            'ordre': 5
+        })
+
+    birth_year = None
+    for ev in events:
+        if ev['type'] == 'naissance' and ev['annee']:
+            birth_year = ev['annee']
+            break
+
+    for ev in events:
+        if birth_year and ev['annee'] is not None and ev['annee'] >= birth_year:
+            ev['age'] = ev['annee'] - birth_year
+        else:
+            ev['age'] = None
+
+    def sort_key(e):
+        an = e['annee'] if e['annee'] is not None else 9999
+        return (an, e['mois'] or 0, e['jour'] or 0, e['ordre'])
+
+    events.sort(key=sort_key)
+    return events
+
+
+def get_tree_chronology(arbre):
+    """Génère la chronologie de tous les événements datés de l'arbre groupés par décennie."""
+    from services.scoring import parse_fuzzy_date
+    events = []
+
+    personnes = Personne.query.filter_by(arbre_id=arbre.id).all()
+    for p in personnes:
+        if p.date_naissance:
+            parsed = parse_fuzzy_date(p.date_naissance)
+            if parsed and parsed.get('year'):
+                events.append({
+                    'type': 'naissance',
+                    'titre': f"Naissance de {p.prenom} {p.nom}",
+                    'personne_id': p.id,
+                    'personne_nom': f"{p.prenom} {p.nom}",
+                    'date_str': p.date_naissance,
+                    'lieu': p.lieu_naissance or '',
+                    'annee': parsed['year'],
+                    'mois': parsed.get('month', 0) or 0,
+                    'jour': parsed.get('day', 0) or 0,
+                    'icone': '🌱',
+                    'badge': 'Naissance',
+                    'badge_color': '#10b981'
+                })
+        if p.date_deces:
+            parsed = parse_fuzzy_date(p.date_deces)
+            if parsed and parsed.get('year'):
+                events.append({
+                    'type': 'deces',
+                    'titre': f"Décès de {p.prenom} {p.nom}",
+                    'personne_id': p.id,
+                    'personne_nom': f"{p.prenom} {p.nom}",
+                    'date_str': p.date_deces,
+                    'lieu': p.lieu_deces or '',
+                    'annee': parsed['year'],
+                    'mois': parsed.get('month', 0) or 0,
+                    'jour': parsed.get('day', 0) or 0,
+                    'icone': '🕯️',
+                    'badge': 'Décès',
+                    'badge_color': '#ef4444'
+                })
+
+    unions = Union.query.filter_by(arbre_id=arbre.id).all()
+    for u in unions:
+        if u.date_union:
+            parsed = parse_fuzzy_date(u.date_union)
+            if parsed and parsed.get('year'):
+                c1 = u.conjoint1
+                c2 = u.conjoint2
+                c1_nom = f"{c1.prenom} {c1.nom}" if c1 else "Inconnu"
+                c2_nom = f"{c2.prenom} {c2.nom}" if c2 else "Inconnu"
+                type_u = (u.type_union or 'mariage').capitalize()
+                events.append({
+                    'type': 'union',
+                    'titre': f"{type_u} : {c1_nom} & {c2_nom}",
+                    'personne_id': c1.id if c1 else (c2.id if c2 else None),
+                    'personne_nom': f"{c1_nom} & {c2_nom}",
+                    'date_str': u.date_union,
+                    'lieu': u.lieu_union or '',
+                    'annee': parsed['year'],
+                    'mois': parsed.get('month', 0) or 0,
+                    'jour': parsed.get('day', 0) or 0,
+                    'icone': '💍',
+                    'badge': type_u,
+                    'badge_color': '#f59e0b'
+                })
+
+    events.sort(key=lambda e: (e['annee'], e['mois'], e['jour']))
+
+    groupes = {}
+    for ev in events:
+        decennie = (ev['annee'] // 10) * 10
+        label = f"Années {decennie}"
+        if label not in groupes:
+            groupes[label] = {
+                'decennie': decennie,
+                'label': label,
+                'events': []
+            }
+        groupes[label]['events'].append(ev)
+
+    groupes_tries = sorted(groupes.values(), key=lambda g: g['decennie'])
+    return {
+        'total_events': len(events),
+        'groupes': groupes_tries,
+        'annees_min': events[0]['annee'] if events else None,
+        'annees_max': events[-1]['annee'] if events else None,
+    }
+
+
+def get_tree_places(arbre):
+    """Agrège tous les lieux de naissance, union et décès de l'arbre."""
+    places_map = {}
+
+    def ajouter_lieu(nom_lieu, ev_data):
+        if not nom_lieu or not str(nom_lieu).strip():
+            return
+        propre = str(nom_lieu).strip()
+        cle = propre.lower()
+        if cle not in places_map:
+            places_map[cle] = {
+                'nom': propre,
+                'total': 0,
+                'naissances': 0,
+                'unions': 0,
+                'deces': 0,
+                'evenements': []
+            }
+        p = places_map[cle]
+        p['total'] += 1
+        if ev_data['type'] == 'naissance':
+            p['naissances'] += 1
+        elif ev_data['type'] == 'union':
+            p['unions'] += 1
+        elif ev_data['type'] == 'deces':
+            p['deces'] += 1
+        p['evenements'].append(ev_data)
+
+    personnes = Personne.query.filter_by(arbre_id=arbre.id).all()
+    for p in personnes:
+        if p.lieu_naissance:
+            ajouter_lieu(p.lieu_naissance, {
+                'type': 'naissance',
+                'description': f"🌱 Naissance de {p.prenom} {p.nom}",
+                'date': p.date_naissance or '',
+                'personne_id': p.id,
+                'personne_nom': f"{p.prenom} {p.nom}"
+            })
+        if p.lieu_deces:
+            ajouter_lieu(p.lieu_deces, {
+                'type': 'deces',
+                'description': f"🕯️ Décès de {p.prenom} {p.nom}",
+                'date': p.date_deces or '',
+                'personne_id': p.id,
+                'personne_nom': f"{p.prenom} {p.nom}"
+            })
+
+    unions = Union.query.filter_by(arbre_id=arbre.id).all()
+    for u in unions:
+        if u.lieu_union:
+            c1_nom = f"{u.conjoint1.prenom} {u.conjoint1.nom}" if u.conjoint1 else ""
+            c2_nom = f"{u.conjoint2.prenom} {u.conjoint2.nom}" if u.conjoint2 else ""
+            type_u = (u.type_union or 'mariage').capitalize()
+            ajouter_lieu(u.lieu_union, {
+                'type': 'union',
+                'description': f"💍 {type_u} : {c1_nom} & {c2_nom}".strip(),
+                'date': u.date_union or '',
+                'personne_id': u.conjoint1_id or u.conjoint2_id,
+                'personne_nom': f"{c1_nom} & {c2_nom}".strip()
+            })
+
+    return sorted(places_map.values(), key=lambda x: x['total'], reverse=True)

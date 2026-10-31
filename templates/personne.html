@@ -167,6 +167,100 @@
             {% endif %}
         </div>
 
+        <!-- Section Chronologie de vie -->
+        {% if personne.timeline %}
+        <div class="card-details" style="margin-top: 1.5rem;">
+            <h2 style="margin-bottom: 1.25rem; border: none; padding: 0;">⏳ Chronologie de vie</h2>
+            <style>
+                .timeline-container {
+                    position: relative;
+                    padding-left: 1.6rem;
+                    margin-left: 0.6rem;
+                    border-left: 2px solid #334155;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 1.25rem;
+                }
+                .timeline-item {
+                    position: relative;
+                }
+                .timeline-badge {
+                    position: absolute;
+                    left: -2.45rem;
+                    top: 0.15rem;
+                    width: 26px;
+                    height: 26px;
+                    border-radius: 50%;
+                    border: 2px solid;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    font-size: 0.8rem;
+                    background-color: #0f172a;
+                }
+                .timeline-content {
+                    background: rgba(255, 255, 255, 0.03);
+                    border: 1px solid rgba(255, 255, 255, 0.06);
+                    border-radius: 8px;
+                    padding: 0.7rem 1rem;
+                }
+                .timeline-title {
+                    font-weight: 600;
+                    color: #f8fafc;
+                    font-size: 0.95rem;
+                }
+                .timeline-date {
+                    color: #38bdf8;
+                    font-size: 0.85rem;
+                    font-weight: 500;
+                }
+                .timeline-age {
+                    color: #94a3b8;
+                    font-size: 0.8rem;
+                    margin-left: 4px;
+                }
+                .timeline-lieu {
+                    color: #94a3b8;
+                    font-size: 0.85rem;
+                    margin-top: 4px;
+                }
+            </style>
+            <div class="timeline-container">
+                {% for ev in personne.timeline %}
+                <div class="timeline-item">
+                    <div class="timeline-badge" style="border-color: {{ ev.badge_color }}; color: {{ ev.badge_color }};">
+                        {{ ev.icone }}
+                    </div>
+                    <div class="timeline-content">
+                        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px;">
+                            <span class="timeline-title">
+                                {% if ev.personne_id and ev.type == 'enfant' %}
+                                    {% set ev_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=ev.personne_id) if admin_view_user else url_for('fiche_personne', id=ev.personne_id) %}
+                                    Naissance de son enfant <a href="{{ ev_link }}" class="btn-link">{{ ev.personne_nom }}</a>
+                                {% elif ev.conjoint_id and ev.type == 'union' %}
+                                    {% set c_link = url_for('admin_user_personne_detail', user_id=admin_view_user.id, personne_id=ev.conjoint_id) if admin_view_user else url_for('fiche_personne', id=ev.conjoint_id) %}
+                                    {{ ev.badge }} avec <a href="{{ c_link }}" class="btn-link">{{ ev.conjoint_nom }}</a>
+                                {% else %}
+                                    {{ ev.titre }}
+                                {% endif %}
+                            </span>
+                            <span class="timeline-date">
+                                {{ ev.date_str or 'Date inconnue' }}
+                                {% if ev.age is not none %}
+                                    <span class="timeline-age">({{ ev.age }} an{{ 's' if ev.age > 1 else '' }})</span>
+                                {% endif %}
+                            </span>
+                        </div>
+                        {% if ev.lieu %}
+                            <div class="timeline-lieu">📍 {{ ev.lieu }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
         <!-- Section Sources & Justificatifs avec Documents -->
         <div class="card-details" style="margin-top: 1.5rem;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">

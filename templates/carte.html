@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Carte des lieux — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f8fafc;
+            font-family: system-ui, -apple-system, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .map-layout {
+            display: flex;
+            gap: 1.25rem;
+            margin-top: 1rem;
+            height: calc(100vh - 160px);
+            min-height: 550px;
+        }
+
+        .map-sidebar {
+            width: 320px;
+            flex-shrink: 0;
+            background: #111726;
+            border: 1px solid #1e293b;
+            border-radius: 14px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .map-sidebar-header {
+            padding: 1rem;
+            border-bottom: 1px solid #1e293b;
+        }
+
+        .map-sidebar-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0.5rem;
+        }
+
+        .lieu-card {
+            padding: 0.75rem 0.85rem;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            margin-bottom: 0.35rem;
+        }
+
+        .lieu-card:hover {
+            background: rgba(255, 255, 255, 0.04);
+            border-color: #334155;
+        }
+
+        .lieu-card.active {
+            background: rgba(2, 132, 199, 0.15);
+            border-color: #38bdf8;
+        }
+
+        .map-main {
+            flex: 1;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 1px solid #1e293b;
+            position: relative;
+        }
+
+        #famiya-map {
+            width: 100%;
+            height: 100%;
+            background: #090d16;
+        }
+
+        /* Thème sombre sur les tuiles OpenStreetMap */
+        .leaflet-tile {
+            filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3);
+        }
+        .leaflet-container {
+            background-color: #090d16 !important;
+        }
+        .leaflet-control-zoom a {
+            background-color: #111726 !important;
+            color: #f8fafc !important;
+            border-color: #334155 !important;
+        }
+        .leaflet-control-zoom a:hover {
+            background-color: #1e293b !important;
+            color: #38bdf8 !important;
+        }
+        .leaflet-control-attribution {
+            background: rgba(11, 15, 25, 0.85) !important;
+            color: #64748b !important;
+        }
+        .leaflet-control-attribution a {
+            color: #38bdf8 !important;
+        }
+
+        .geo-progress {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            z-index: 1000;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid #334155;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: #38bdf8;
+            backdrop-filter: blur(4px);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* Custom Leaflet popup in dark theme */
+        .leaflet-popup-content-wrapper {
+            background: #111726 !important;
+            color: #f8fafc !important;
+            border: 1px solid #334155 !important;
+            border-radius: 10px !important;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.6) !important;
+        }
+        .leaflet-popup-tip {
+            background: #111726 !important;
+        }
+        .leaflet-popup-content {
+            margin: 12px 14px !important;
+            line-height: 1.4 !important;
+            max-height: 250px;
+            overflow-y: auto;
+        }
+
+        @media (max-width: 860px) {
+            .map-layout {
+                flex-direction: column-reverse;
+                height: auto;
+            }
+            .map-sidebar {
+                width: 100%;
+                height: 280px;
+            }
+            .map-main {
+                height: 400px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide">
+        {% set page_subtitle = '🗺️ Carte des lieux' %}
+        {% include 'header.html' %}
+
+        <div>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h1 style="margin: 0; font-size: 1.75rem;">🗺️ Carte des lieux</h1>
+                <p style="margin: 0.25rem 0 0; color: #94a3b8; font-size: 0.9rem;">
+                    Répartition géographique des événements de l'arbre <strong>{{ arbre.nom }}</strong>
+                </p>
+            </div>
+            <div style="color: #94a3b8; font-size: 0.85rem;">
+                <strong>{{ lieux | length }}</strong> lieu{{ 'x' if lieux | length > 1 else '' }} répertorié{{ 's' if lieux | length > 1 else '' }}
+            </div>
+        </div>
+
+        {% if lieux %}
+        <div class="map-layout">
+            <!-- Sidebar : liste des lieux -->
+            <div class="map-sidebar">
+                <div class="map-sidebar-header">
+                    <input type="text" id="recherche-lieu" placeholder="🔍 Filtrer les lieux..."
+                           oninput="filtrerLieux(this.value)"
+                           style="width: 100%; box-sizing: border-box; background: #0b0f19; border: 1px solid #334155; border-radius: 8px; color: #f8fafc; padding: 0.5rem 0.75rem; font-size: 0.85rem;">
+                </div>
+                <div class="map-sidebar-list" id="lieux-list">
+                    {% for l in lieux %}
+                    <div class="lieu-card" id="card-lieu-{{ loop.index0 }}" onclick="focusLieu({{ loop.index0 }})">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <strong style="color: #f8fafc; font-size: 0.9rem;">{{ l.nom }}</strong>
+                            <span class="badge" style="background: rgba(56, 189, 248, 0.15); color: #38bdf8; font-size: 0.75rem;">
+                                {{ l.total }}
+                            </span>
+                        </div>
+                        <div style="font-size: 0.75rem; color: #94a3b8; margin-top: 4px; display: flex; gap: 8px;">
+                            {% if l.naissances %}<span>🌱 {{ l.naissances }}</span>{% endif %}
+                            {% if l.unions %}<span>💍 {{ l.unions }}</span>{% endif %}
+                            {% if l.deces %}<span>🕯️ {{ l.deces }}</span>{% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- Carte Leaflet -->
+            <div class="map-main">
+                <div id="famiya-map"></div>
+                <div id="geo-status" class="geo-progress" style="display: none;">
+                    <span>🛰️ Géocodage en cours...</span>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="card" style="text-align: center; padding: 3rem 1.5rem; background: #111726; border: 1px solid #1e293b; border-radius: 16px; margin-top: 1.5rem;">
+            <div style="font-size: 2.5rem; margin-bottom: 0.75rem;">🗺️</div>
+            <h2 style="margin: 0 0 0.5rem; font-size: 1.25rem;">Aucun lieu enregistré</h2>
+            <p style="color: #94a3b8; font-size: 0.9rem; margin-bottom: 1.25rem;">
+                Renseignez des lieux de naissance, de mariage ou de décès sur vos ancêtres pour les voir apparaître sur la carte.
+            </p>
+            <a href="{{ url_for('arbre_vue') }}" class="btn btn-primary">Retour à l'arbre</a>
+        </div>
+        {% endif %}
+        </div>
+    </div>
+
+    {% if lieux %}
+    <script>
+        const lieuxData = {{ lieux | tojson }};
+        const markers = [];
+        let map;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            initMap();
+        });
+
+        function initMap() {
+            // Centre par défaut sur la France / Europe
+            map = L.map('famiya-map', {
+                center: [46.603354, 1.888334],
+                zoom: 5,
+                zoomControl: true
+            });
+
+            // Fond de carte OpenStreetMap standard (sans clé d'API requise, rendu sombre via CSS)
+            L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributeurs',
+                maxZoom: 19
+            }).addTo(map);
+
+            geocodeAndPlotLieux();
+        }
+
+        async function geocodeAndPlotLieux() {
+            const bounds = [];
+            let unlocated = 0;
+            const toFetch = [];
+
+            // 1. Charger ce qui est déjà en cache localStorage
+            lieuxData.forEach((lieu, idx) => {
+                const cacheKey = 'famiya_geo_' + encodeURIComponent(lieu.nom.toLowerCase().trim());
+                const cached = localStorage.getItem(cacheKey);
+                if (cached) {
+                    try {
+                        const coords = JSON.parse(cached);
+                        lieu.lat = coords.lat;
+                        lieu.lon = coords.lon;
+                    } catch (e) {}
+                }
+                if (lieu.lat && lieu.lon) {
+                    addMarker(lieu, idx, bounds);
+                } else {
+                    toFetch.push({ lieu, idx });
+                }
+            });
+
+            // 2. Si bounds non vide, ajuster la vue
+            if (bounds.length > 0) {
+                map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+            }
+
+            // 3. Géocoder les lieux manquants un par un avec un délai respectueux de Nominatim
+            if (toFetch.length > 0) {
+                const statusEl = document.getElementById('geo-status');
+                statusEl.style.display = 'flex';
+
+                for (let i = 0; i < toFetch.length; i++) {
+                    const item = toFetch[i];
+                    statusEl.innerText = `🛰️ Localisation : ${i + 1} / ${toFetch.length}...`;
+
+                    const coords = await fetchCoords(item.lieu.nom);
+                    if (coords) {
+                        item.lieu.lat = coords.lat;
+                        item.lieu.lon = coords.lon;
+                        const cacheKey = 'famiya_geo_' + encodeURIComponent(item.lieu.nom.toLowerCase().trim());
+                        try { localStorage.setItem(cacheKey, JSON.stringify(coords)); } catch (e) {}
+                        addMarker(item.lieu, item.idx, bounds);
+                        if (bounds.length === 1) {
+                            map.setView([coords.lat, coords.lon], 9);
+                        } else {
+                            map.fitBounds(bounds, { padding: [40, 40], maxZoom: 12 });
+                        }
+                    }
+                    // Pause de 400ms entre les requêtes Nominatim
+                    await new Promise(r => setTimeout(r, 400));
+                }
+                statusEl.style.display = 'none';
+            }
+        }
+
+        async function fetchCoords(nomLieu) {
+            try {
+                const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(nomLieu)}`;
+                const res = await fetch(url, { headers: { 'Accept-Language': 'fr' } });
+                if (!res.ok) return null;
+                const data = await res.json();
+                if (data && data.length > 0) {
+                    return { lat: parseFloat(data[0].lat), lon: parseFloat(data[0].lon) };
+                }
+            } catch (err) {
+                console.error("Erreur géocodage :", err);
+            }
+            return null;
+        }
+
+        function addMarker(lieu, idx, bounds) {
+            bounds.push([lieu.lat, lieu.lon]);
+
+            // Custom icon marker
+            const markerColor = '#38bdf8';
+            const iconHtml = `<div style="
+                background: #0284c7;
+                color: #fff;
+                border: 2px solid #38bdf8;
+                border-radius: 50%;
+                width: 24px;
+                height: 24px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 11px;
+                font-weight: bold;
+                box-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+            ">${lieu.total}</div>`;
+
+            const icon = L.divIcon({
+                html: iconHtml,
+                className: '',
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
+            });
+
+            const marker = L.marker([lieu.lat, lieu.lon], { icon: icon }).addTo(map);
+
+            // Contenu du popup
+            let popupContent = `
+                <div style="font-size: 0.95rem; font-weight: 700; color: #38bdf8; margin-bottom: 6px;">
+                    📍 ${escapeHtml(lieu.nom)}
+                </div>
+                <div style="font-size: 0.75rem; color: #94a3b8; margin-bottom: 8px;">
+                    ${lieu.total} événement${lieu.total > 1 ? 's' : ''} enregistré${lieu.total > 1 ? 's' : ''}
+                </div>
+                <ul style="margin: 0; padding-left: 14px; font-size: 0.82rem; color: #cbd5e1;">
+            `;
+            lieu.evenements.slice(0, 15).forEach(ev => {
+                const link = ev.personne_id ? `<a href="/personne/${ev.personne_id}" style="color: #38bdf8; text-decoration: none;">${escapeHtml(ev.description)}</a>` : escapeHtml(ev.description);
+                const dateTxt = ev.date ? ` <span style="color: #64748b;">(${escapeHtml(ev.date)})</span>` : '';
+                popupContent += `<li style="margin-bottom: 4px;">${link}${dateTxt}</li>`;
+            });
+            if (lieu.evenements.length > 15) {
+                popupContent += `<li style="color: #64748b; font-style: italic;">… et ${lieu.evenements.length - 15} autre(s)</li>`;
+            }
+            popupContent += '</ul>';
+
+            marker.bindPopup(popupContent);
+            markers[idx] = marker;
+        }
+
+        function focusLieu(idx) {
+            document.querySelectorAll('.lieu-card').forEach(c => c.classList.remove('active'));
+            const card = document.getElementById(`card-lieu-${idx}`);
+            if (card) card.classList.add('active');
+
+            const m = markers[idx];
+            if (m) {
+                map.flyTo(m.getLatLng(), Math.max(map.getZoom(), 10), { duration: 0.8 });
+                m.openPopup();
+            }
+        }
+
+        function filtrerLieux(query) {
+            const q = query.toLowerCase().trim();
+            lieuxData.forEach((lieu, idx) => {
+                const card = document.getElementById(`card-lieu-${idx}`);
+                if (!card) return;
+                const match = lieu.nom.toLowerCase().includes(q);
+                card.style.display = match ? 'block' : 'none';
+            });
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+    </script>
+    {% endif %}
+</body>
+</html>
