@@ -84,7 +84,7 @@ def cleanup_duplicate_unions():
         for u in all_unions:
             c1 = u.conjoint1_id or 0
             c2 = u.conjoint2_id or 0
-            pair_key = (u.user_id, tuple(sorted([c1, c2])))
+            pair_key = (u.arbre_id, tuple(sorted([c1, c2])))
             if pair_key not in grouped:
                 grouped[pair_key] = []
             grouped[pair_key].append(u)

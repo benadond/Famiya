@@ -127,6 +127,10 @@ def register_routes(app):
             flash("Cet arbre est privé ou le propriétaire n'a pas activé le partage public.", "danger")
             return redirect(url_for('recherche_publique'))
 
+        if should_anonymize_person_for_public(personne):
+            flash("Cette personne est confidentielle ou contemporaine et ne peut pas être affichée publiquement.", "warning")
+            return redirect(url_for('recherche_publique'))
+
         gen_haut = request.args.get('gen_haut', 2, type=int)
         gen_bas = request.args.get('gen_bas', 2, type=int)
         gen_haut = max(1, min(4, gen_haut))

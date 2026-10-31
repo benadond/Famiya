@@ -6,7 +6,8 @@ from flask_login import current_user, login_required
 
 from extensions import db
 from models import (
-    CorrespondanceStatut, Document, Personne, Source, Union, User, ValeurRejetee,
+    Arbre, ArbreMembre, CorrespondanceStatut, Document, Invitation, Personne,
+    Source, Union, User, ValeurRejetee,
 )
 from routes.arbre import build_family_tree_data
 from services.gedcom import generate_gedcom_content
@@ -111,6 +112,16 @@ def register_routes(app):
         Source.query.filter_by(user_id=target_user.id).delete()
         Personne.query.filter_by(user_id=target_user.id).delete()
         Union.query.filter_by(user_id=target_user.id).delete()
+
+        arbres_possedes = Arbre.query.filter_by(proprietaire_id=target_user.id).all()
+        arbres_ids = [a.id for a in arbres_possedes]
+        if arbres_ids:
+            Invitation.query.filter(Invitation.arbre_id.in_(arbres_ids)).delete(synchronize_session=False)
+            ArbreMembre.query.filter(ArbreMembre.arbre_id.in_(arbres_ids)).delete(synchronize_session=False)
+        Invitation.query.filter((Invitation.cree_par_id == target_user.id) | (Invitation.utilisee_par_id == target_user.id)).delete(synchronize_session=False)
+        ArbreMembre.query.filter_by(user_id=target_user.id).delete(synchronize_session=False)
+        if arbres_ids:
+            Arbre.query.filter(Arbre.id.in_(arbres_ids)).delete(synchronize_session=False)
 
         db.session.delete(target_user)
         db.session.commit()

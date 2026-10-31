@@ -192,10 +192,9 @@ def init_db():
     db.session.add(s1)
     db.session.commit()
 
+    cleanup_duplicate_unions()
     print("Base de données initialisée !")
 
-with app.app_context():
-    cleanup_duplicate_unions()
 
 if __name__ == '__main__':
     # debug=True uniquement en local (ne jamais mettre True en production)
