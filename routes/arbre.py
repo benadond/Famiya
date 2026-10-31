@@ -23,6 +23,7 @@ from services.permissions import (
     is_personne_contemporaine, peut, should_anonymize_person_for_public,
 )
 from services.scoring import normalize_text
+from services.transcription import transcrire_acte_image
 
 def get_person_choices(exclude_id=None, user_id=None, arbre_id=None):
     if arbre_id is None:
@@ -790,6 +791,173 @@ def register_routes(app):
         db.session.delete(doc)
         db.session.commit()
         return redirect(url_for('fiche_personne', id=personne_id))
+
+    # Route : Atelier de transcription d'un document
+    @app.route('/document/<int:doc_id>/transcription', methods=['GET', 'POST'])
+    @login_required
+    def transcription_document(doc_id):
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        doc = Document.query.filter_by(id=doc_id, arbre_id=arbre.id).first_or_404()
+
+        if request.method == 'POST':
+            if not peut(current_user, arbre, 'modification'):
+                abort(403)
+            doc.transcription = request.form.get('transcription', '').strip()
+            db.session.commit()
+            flash("Transcription enregistrée avec succès.", "success")
+            return redirect(url_for('transcription_document', doc_id=doc.id))
+
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+
+        source = doc.source
+        personne = source.personne if source and source.personne_id and source.personne_id > 0 else None
+        peut_modifier = peut(current_user, arbre, 'modification')
+        toutes_personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
+
+        return render_template(
+            'transcription.html',
+            doc=doc,
+            source=source,
+            personne=personne,
+            arbre=arbre,
+            peut_modifier=peut_modifier,
+            toutes_personnes=toutes_personnes
+        )
+
+    # Route : Rattacher ou dissocier un document d'une personne
+    @app.route('/document/<int:doc_id>/rattacher', methods=['POST'])
+    @login_required
+    def rattacher_document(doc_id):
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
+        doc = Document.query.filter_by(id=doc_id, arbre_id=arbre.id).first_or_404()
+        personne_id = request.form.get('personne_id')
+
+        if personne_id and personne_id.isdigit() and int(personne_id) > 0:
+            personne = Personne.query.filter_by(id=int(personne_id), arbre_id=arbre.id).first_or_404()
+            doc.source.personne_id = personne.id
+            doc.source.titre = f"Acte d'archive — {personne.prenom} {personne.nom}"
+            flash(f"L'acte a été rattaché à {personne.prenom} {personne.nom}.", "success")
+        else:
+            doc.source.personne_id = 0
+            doc.source.titre = f"Acte d'archive — {doc.nom_original}"
+            flash("L'acte est désormais un document autonome (non rattaché).", "info")
+
+        db.session.commit()
+        return redirect(url_for('transcription_document', doc_id=doc.id))
+
+    # Route AJAX : Transcrire un document avec l'IA
+    @app.route('/document/<int:doc_id>/transcrire-ia', methods=['POST'])
+    @login_required
+    def transcrire_ia_document(doc_id):
+        arbre = arbre_courant()
+        if not arbre:
+            return jsonify({'success': False, 'error': "Arbre introuvable."}), 404
+        doc = Document.query.filter_by(id=doc_id, arbre_id=arbre.id).first()
+        if not doc:
+            return jsonify({'success': False, 'error': "Document introuvable."}), 404
+        if not peut(current_user, arbre, 'modification'):
+            return jsonify({'success': False, 'error': "Vous n'avez pas le droit de modifier cet arbre."}), 403
+
+        filepath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
+        res = transcrire_acte_image(filepath, doc.mimetype)
+
+        if res.get('success'):
+            doc.transcription = res['transcription']
+            db.session.commit()
+            return jsonify({'success': True, 'transcription': doc.transcription})
+        else:
+            return jsonify({'success': False, 'error': res.get('error', "Erreur de transcription.")}), 400
+
+    # Route : Transcrire un acte (upload direct ou test)
+    @app.route('/transcription', methods=['GET', 'POST'])
+    @login_required
+    def atelier_transcription():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+
+        if request.method == 'POST':
+            if not peut(current_user, arbre, 'ajout'):
+                abort(403)
+
+            f = request.files.get('fichier')
+            if not f or not f.filename:
+                flash("Veuillez sélectionner une image d'acte.", "danger")
+                return redirect(url_for('atelier_transcription'))
+
+            nom_original = secure_filename(f.filename)
+            ext = os.path.splitext(nom_original)[1].lower()
+            if ext not in ('.jpg', '.jpeg', '.png', '.webp'):
+                flash("Format d'image non supporté (utilisez JPG, PNG ou WebP).", "danger")
+                return redirect(url_for('atelier_transcription'))
+
+            personne_id = request.form.get('personne_id')
+            personne = None
+            if personne_id and personne_id.isdigit() and int(personne_id) > 0:
+                personne = Personne.query.filter_by(id=int(personne_id), arbre_id=arbre.id).first()
+
+            unique_name = f"{uuid.uuid4().hex[:10]}{ext}"
+            filepath = os.path.join(app.config['UPLOAD_FOLDER'], unique_name)
+            f.save(filepath)
+
+            # Créer la source d'archive (rattachée à une personne ou autonome)
+            titre_source = f"Acte d'archive — {personne.prenom} {personne.nom}" if personne else f"Acte autonome — {nom_original}"
+            personne_id_val = personne.id if personne else 0
+
+            source = Source(
+                user_id=current_user.id,
+                arbre_id=arbre.id,
+                personne_id=personne_id_val,
+                titre=titre_source,
+                type_source='acte',
+                notes="Document importé pour transcription paléographique."
+            )
+            db.session.add(source)
+            db.session.flush()
+
+            doc = Document(
+                user_id=current_user.id,
+                arbre_id=arbre.id,
+                source_id=source.id,
+                nom_fichier=unique_name,
+                nom_original=nom_original,
+                mimetype=f.mimetype or 'image/jpeg',
+                date_upload=datetime.now().strftime("%d/%m/%Y à %H:%M")
+            )
+            db.session.add(doc)
+            db.session.commit()
+
+            flash("Acte ajouté avec succès. Vous pouvez maintenant le transcrire.", "success")
+            return redirect(url_for('transcription_document', doc_id=doc.id))
+
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+
+        personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
+        # Documents récents avec image
+        docs_recents = (
+            Document.query.filter_by(arbre_id=arbre.id)
+            .join(Source)
+            .order_by(Document.id.desc())
+            .limit(12)
+            .all()
+        )
+        docs_images = [d for d in docs_recents if d.is_image]
+
+        return render_template(
+            'transcription_hub.html',
+            arbre=arbre,
+            personnes=personnes,
+            docs_images=docs_images,
+            peut_ajouter=peut(current_user, arbre, 'ajout')
+        )
 
     # Route : Servir les fichiers uploadés (photos, documents)
     @app.route('/uploads/<path:filename>')

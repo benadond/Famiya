@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Atelier de transcription — Famiya</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
+    <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16x16.png') }}">
+    <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+    <style>
+        .transcription-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1.5rem;
+            min-height: calc(100vh - 220px);
+            align-items: stretch;
+        }
+
+        @media (max-width: 992px) {
+            .transcription-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Panneau Image / Visualiseur interactif */
+        .viewer-panel {
+            background: #0d131f;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+
+        .viewer-toolbar {
+            background: #111726;
+            border-bottom: 1px solid #1e293b;
+            padding: 0.6rem 0.85rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-wrap: wrap;
+        }
+
+        .viewer-btn {
+            background: #1e293b;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+            padding: 0.35rem 0.65rem;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .viewer-btn:hover {
+            background: #334155;
+            color: #ffffff;
+        }
+
+        .viewer-btn.active {
+            background: #0284c7;
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+
+        .toolbar-sep {
+            width: 1px;
+            height: 20px;
+            background: #334155;
+            margin: 0 4px;
+        }
+
+        .range-slider-wrap {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        .range-slider-wrap input[type="range"] {
+            width: 70px;
+            accent-color: #38bdf8;
+            cursor: pointer;
+        }
+
+        .image-stage {
+            flex: 1;
+            position: relative;
+            background: #050811;
+            overflow: hidden;
+            min-height: 480px;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            user-select: none;
+        }
+
+        .image-stage:active {
+            cursor: grabbing;
+        }
+
+        #docImage {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+            transform-origin: center center;
+            transition: filter 0.1s ease;
+            pointer-events: none;
+        }
+
+        /* Panneau Édition / IA */
+        .editor-panel {
+            background: #111726;
+            border: 1px solid #1e293b;
+            border-radius: 12px;
+            padding: 1.25rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+        }
+
+        .doc-meta-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .ai-action-bar {
+            background: linear-gradient(135deg, rgba(2, 132, 199, 0.15) 0%, rgba(147, 51, 234, 0.15) 100%);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            border-radius: 10px;
+            padding: 1rem 1.25rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+
+        .btn-ai {
+            background: linear-gradient(135deg, #0284c7 0%, #7c3aed 100%);
+            color: #ffffff;
+            border: none;
+            padding: 0.55rem 1.2rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+
+        .btn-ai:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 14px rgba(124, 58, 237, 0.4);
+        }
+
+        .btn-ai:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .transcription-textarea {
+            width: 100%;
+            height: 380px;
+            background: #090d16;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 1rem;
+            color: #f8fafc;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 0.88rem;
+            line-height: 1.6;
+            resize: vertical;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .transcription-textarea:focus {
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top-color: #ffffff;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .status-msg {
+            font-size: 0.85rem;
+            margin-top: 0.5rem;
+            display: none;
+        }
+
+        /* --- Sélecteur avec recherche intégrée dans le menu déroulant --- */
+        .custom-select-wrap {
+            position: relative;
+            display: inline-block;
+            width: 100%;
+            max-width: 320px;
+        }
+
+        .custom-select-trigger {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.45rem 0.85rem;
+            background: #090d16;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            color: #f8fafc;
+            font-size: 0.84rem;
+            font-family: inherit;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.15s ease;
+        }
+
+        .custom-select-trigger:hover,
+        .custom-select-trigger.active {
+            border-color: #38bdf8;
+            background: #0d131f;
+        }
+
+        .custom-select-label {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-weight: 500;
+        }
+
+        .custom-select-arrow {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            margin-left: 0.5rem;
+            flex-shrink: 0;
+            transition: transform 0.15s ease;
+        }
+
+        .custom-select-trigger.active .custom-select-arrow {
+            transform: rotate(180deg);
+        }
+
+        .custom-select-menu {
+            display: none;
+            position: absolute;
+            top: calc(100% + 5px);
+            left: 0;
+            right: 0;
+            background: #111726;
+            border: 1px solid #334155;
+            border-radius: 10px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            overflow: hidden;
+            padding: 8px;
+        }
+
+        .custom-select-menu.open {
+            display: block;
+        }
+
+        .custom-select-search-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .custom-search-icon {
+            position: absolute;
+            left: 0.65rem;
+            font-size: 0.78rem;
+            color: #64748b;
+            pointer-events: none;
+        }
+
+        .custom-select-search {
+            width: 100%;
+            padding: 0.45rem 0.65rem 0.45rem 1.85rem;
+            background: #090d16;
+            border: 1px solid #334155;
+            border-radius: 6px;
+            color: #f8fafc;
+            font-size: 0.82rem;
+            outline: none;
+            transition: border-color 0.15s ease;
+        }
+
+        .custom-select-search:focus {
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.15);
+        }
+
+        .custom-select-options {
+            max-height: 220px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .custom-option-item {
+            padding: 0.45rem 0.65rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.82rem;
+            color: #cbd5e1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+
+        .custom-option-item:hover {
+            background: rgba(2, 132, 199, 0.2);
+            color: #38bdf8;
+        }
+
+        .custom-option-item.selected {
+            background: #0284c7;
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .option-meta {
+            font-size: 0.72rem;
+            color: #94a3b8;
+        }
+
+        .custom-option-item.selected .option-meta {
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        .custom-options-empty {
+            padding: 0.75rem;
+            text-align: center;
+            font-size: 0.8rem;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container container-wide">
+        {% set page_subtitle = '📜 Atelier de transcription' %}
+        {% include 'header.html' %}
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h1 style="margin: 0; font-size: 1.6rem; display: flex; align-items: center; gap: 8px;">
+                    <span>📜 Atelier de transcription paléographique</span>
+                </h1>
+                <p style="margin: 0.25rem 0 0; color: #94a3b8; font-size: 0.9rem;">
+                    Déchiffrage d'acte ancien, transcription diplomatique et extraction généalogique
+                </p>
+            </div>
+            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                <a href="{{ url_for('atelier_transcription') }}" class="btn btn-secondary" style="font-size: 0.85rem;">
+                    ← Retour au menu de transcription
+                </a>
+                {% if personne %}
+                    <a href="{{ url_for('fiche_personne', id=personne.id) }}" class="btn btn-secondary" style="font-size: 0.85rem;">
+                        👤 Fiche de {{ personne.prenom }} {{ personne.nom }}
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.25rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        <div class="transcription-grid">
+            <!-- Colonne Gauche : Visualiseur interactif de l'acte -->
+            <div class="viewer-panel">
+                <div class="viewer-toolbar">
+                    <button type="button" class="viewer-btn" onclick="zoomIn()" title="Zoom avant">🔍 +</button>
+                    <button type="button" class="viewer-btn" onclick="zoomOut()" title="Zoom arrière">🔍 -</button>
+                    <button type="button" class="viewer-btn" onclick="resetTransform()" title="Réinitialiser l'affichage">↺ Réinit</button>
+                    <button type="button" class="viewer-btn" onclick="rotateImg()" title="Faire pivoter de 90°">⤾ 90°</button>
+
+                    <div class="toolbar-sep"></div>
+
+                    <div class="range-slider-wrap" title="Ajuster le contraste pour faire ressortir l'encre délavée">
+                        <span>Contraste</span>
+                        <input type="range" id="contrastSlider" min="50" max="250" value="100" oninput="updateFilters()">
+                    </div>
+
+                    <div class="range-slider-wrap" title="Ajuster la luminosité">
+                        <span>Lumière</span>
+                        <input type="range" id="brightSlider" min="50" max="200" value="100" oninput="updateFilters()">
+                    </div>
+
+                    <button type="button" class="viewer-btn" id="invertBtn" onclick="toggleInvert()" title="Inverser les couleurs (fond noir, encre blanche)">🌓 Négatif</button>
+                </div>
+
+                <div class="image-stage" id="stage" onwheel="handleWheel(event)" onmousedown="handleMouseDown(event)">
+                    <img id="docImage" src="/uploads/{{ doc.nom_fichier }}" alt="{{ doc.nom_original }}">
+                </div>
+                <div style="padding: 0.4rem 0.85rem; font-size: 0.75rem; color: #64748b; background: #0c121e; border-top: 1px solid #1e293b; display: flex; justify-content: space-between;">
+                    <span>Glissez pour déplacer l'image • Molette pour zoomer</span>
+                    <span>{{ doc.nom_original }}</span>
+                </div>
+            </div>
+
+            <!-- Colonne Droite : Assistant IA et Éditeur de transcription -->
+            <div class="editor-panel">
+                <div class="doc-meta-card">
+                    <div style="flex: 1;">
+                        <div style="font-weight: 600; font-size: 0.95rem; color: #f8fafc;">
+                            {% if personne %}
+                                👤 Rattaché à : <a href="{{ url_for('fiche_personne', id=personne.id) }}" class="btn-link">{{ personne.prenom }} {{ personne.nom }}</a>
+                            {% else %}
+                                📜 Acte autonome <span style="font-size: 0.78rem; color: #94a3b8; font-weight: normal;">(pas encore rattaché à une personne)</span>
+                            {% endif %}
+                        </div>
+                        <div style="font-size: 0.8rem; color: #94a3b8; margin-top: 0.15rem;">
+                            {{ doc.nom_original }} • Ajouté le {{ doc.date_upload }}
+                        </div>
+
+                        {% if peut_modifier and toutes_personnes %}
+                        <form method="POST" action="{{ url_for('rattacher_document', doc_id=doc.id) }}" style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.6rem; flex-wrap: wrap;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="personne_id" id="rattacherPersonneId" value="{{ personne.id if personne else '0' }}">
+
+                            <div class="custom-select-wrap" id="rattacherCombobox">
+                                <button type="button" class="custom-select-trigger" id="customSelectTrigger">
+                                    <span class="custom-select-label" id="customSelectLabel">
+                                        {% if personne %}👤 {{ personne.nom }} {{ personne.prenom }}{% else %}📜 Non rattaché (acte libre){% endif %}
+                                    </span>
+                                    <span class="custom-select-arrow">▾</span>
+                                </button>
+
+                                <div class="custom-select-menu" id="customSelectMenu">
+                                    <div class="custom-select-search-wrap">
+                                        <span class="custom-search-icon">🔍</span>
+                                        <input
+                                            type="text"
+                                            id="customSelectSearch"
+                                            class="custom-select-search"
+                                            placeholder="Rechercher par nom, prénom, date..."
+                                            autocomplete="off"
+                                        >
+                                    </div>
+
+                                    <div class="custom-select-options" id="customSelectOptions">
+                                        <div class="custom-option-item {% if not personne %}selected{% endif %}" data-id="0" data-label="📜 Non rattaché (acte libre)" data-search="acte autonome non rattache libre 0">
+                                            <span>📜 Non rattaché (acte libre)</span>
+                                            <span class="option-meta">Autonome</span>
+                                        </div>
+                                        {% for p in toutes_personnes %}
+                                            {% set dates_str = '' %}
+                                            {% if p.date_naissance and p.date_deces %}
+                                                {% set dates_str = p.date_naissance ~ ' – ' ~ p.date_deces %}
+                                            {% elif p.date_naissance %}
+                                                {% set dates_str = '° ' ~ p.date_naissance %}
+                                            {% elif p.date_deces %}
+                                                {% set dates_str = '† ' ~ p.date_deces %}
+                                            {% endif %}
+                                            <div class="custom-option-item {% if personne and personne.id == p.id %}selected{% endif %}"
+                                                 data-id="{{ p.id }}"
+                                                 data-label="👤 {{ p.nom }} {{ p.prenom }}"
+                                                 data-search="{{ p.nom|lower }} {{ p.prenom|lower }} {{ dates_str|lower }} id:{{ p.id }}">
+                                                <span>👤 <strong>{{ p.nom }}</strong> {{ p.prenom }}</span>
+                                                {% if dates_str %}
+                                                    <span class="option-meta">{{ dates_str }}</span>
+                                                {% else %}
+                                                    <span class="option-meta">ID: {{ p.id }}</span>
+                                                {% endif %}
+                                            </div>
+                                        {% endfor %}
+                                        <div class="custom-options-empty" id="customOptionsEmpty" style="display: none;">
+                                            Aucune personne trouvée
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="btn btn-secondary" style="font-size: 0.82rem; padding: 0.42rem 0.9rem; border-color: rgba(56, 189, 248, 0.4); color: #38bdf8; font-weight: 600; white-space: nowrap;">
+                                {% if personne %}Changer d'individu{% else %}🔗 Associer à cet individu{% endif %}
+                            </button>
+                        </form>
+                        {% endif %}
+                    </div>
+                    {% if doc.transcription %}
+                        <span class="badge" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3);">✓ Transcrit</span>
+                    {% else %}
+                        <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.3);">En attente de transcription</span>
+                    {% endif %}
+                </div>
+
+                <!-- Barre d'action IA -->
+                {% if peut_modifier %}
+                <div class="ai-action-bar">
+                    <div>
+                        <strong style="color: #f8fafc; font-size: 0.95rem; display: block;">✨ Déchiffrage paléographique IA</strong>
+                        <span style="font-size: 0.8rem; color: #94a3b8;">
+                            Transcription mot à mot, abréviations, conversion de calendrier & extraction des individus
+                        </span>
+                    </div>
+                    <button type="button" class="btn-ai" id="btnLancerIA" onclick="lancerTranscriptionIA()">
+                        <span id="aiBtnSpinner" class="spinner" style="display: none;"></span>
+                        <span id="aiBtnText">✨ Déchiffrer par IA</span>
+                    </button>
+                </div>
+                <div id="aiStatusMsg" class="status-msg"></div>
+                {% endif %}
+
+                <!-- Formulaire de saisie / enregistrement -->
+                <form method="POST" action="{{ url_for('transcription_document', doc_id=doc.id) }}" style="display: flex; flex-direction: column; flex: 1; gap: 0.75rem;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <label for="transcriptionField" style="font-weight: 600; font-size: 0.88rem; color: #cbd5e1;">
+                            Texte de la transcription & notes paléographiques :
+                        </label>
+                        <button type="button" class="viewer-btn" onclick="copierTranscription()" style="font-size: 0.78rem;">
+                            📋 Copier
+                        </button>
+                    </div>
+
+                    <textarea
+                        id="transcriptionField"
+                        name="transcription"
+                        class="transcription-textarea"
+                        placeholder="Cliquez sur '✨ Déchiffrer par IA' pour transcrire automatiquement cet acte, ou saisissez votre transcription manuelle ici..."
+                        {% if not peut_modifier %}readonly{% endif %}
+                    >{{ doc.transcription or '' }}</textarea>
+
+                    {% if peut_modifier %}
+                    <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: auto;">
+                        <button type="submit" class="btn btn-primary" style="font-size: 0.9rem; padding: 0.6rem 1.4rem;">
+                            💾 Enregistrer la transcription
+                        </button>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- Visualiseur interactif de l'image (Pan, Zoom, Filtres) ---
+        let scale = 1;
+        let posX = 0;
+        let posY = 0;
+        let isDragging = false;
+        let startX = 0;
+        let startY = 0;
+        let rotation = 0;
+        let isInverted = false;
+
+        const img = document.getElementById('docImage');
+        const stage = document.getElementById('stage');
+        const contrastSlider = document.getElementById('contrastSlider');
+        const brightSlider = document.getElementById('brightSlider');
+        const invertBtn = document.getElementById('invertBtn');
+
+        function applyTransform() {
+            img.style.transform = `translate(${posX}px, ${posY}px) scale(${scale}) rotate(${rotation}deg)`;
+        }
+
+        function zoomIn() {
+            scale = Math.min(scale * 1.25, 6);
+            applyTransform();
+        }
+
+        function zoomOut() {
+            scale = Math.max(scale / 1.25, 0.3);
+            applyTransform();
+        }
+
+        function rotateImg() {
+            rotation = (rotation + 90) % 360;
+            applyTransform();
+        }
+
+        function resetTransform() {
+            scale = 1;
+            posX = 0;
+            posY = 0;
+            rotation = 0;
+            isInverted = false;
+            contrastSlider.value = 100;
+            brightSlider.value = 100;
+            invertBtn.classList.remove('active');
+            updateFilters();
+            applyTransform();
+        }
+
+        function toggleInvert() {
+            isInverted = !isInverted;
+            invertBtn.classList.toggle('active', isInverted);
+            updateFilters();
+        }
+
+        function updateFilters() {
+            const contrast = contrastSlider.value;
+            const brightness = brightSlider.value;
+            const invert = isInverted ? 'invert(1)' : 'invert(0)';
+            img.style.filter = `contrast(${contrast}%) brightness(${brightness}%) ${invert}`;
+        }
+
+        function handleWheel(e) {
+            e.preventDefault();
+            const delta = e.deltaY > 0 ? 0.9 : 1.1;
+            scale = Math.min(Math.max(scale * delta, 0.3), 6);
+            applyTransform();
+        }
+
+        function handleMouseDown(e) {
+            isDragging = true;
+            startX = e.clientX - posX;
+            startY = e.clientY - posY;
+        }
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            posX = e.clientX - startX;
+            posY = e.clientY - startY;
+            applyTransform();
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        // --- Appel AJAX pour la transcription IA ---
+        async function lancerTranscriptionIA() {
+            const btn = document.getElementById('btnLancerIA');
+            const spinner = document.getElementById('aiBtnSpinner');
+            const btnText = document.getElementById('aiBtnText');
+            const statusMsg = document.getElementById('aiStatusMsg');
+            const textarea = document.getElementById('transcriptionField');
+
+            if (!btn) return;
+
+            btn.disabled = true;
+            spinner.style.display = 'inline-block';
+            btnText.textContent = "Déchiffrage en cours...";
+            statusMsg.style.display = 'block';
+            statusMsg.style.color = '#38bdf8';
+            statusMsg.textContent = "⏳ Analyse paléographique en cours par l'IA (lecture de l'écriture cursive, conversion calendrier, extraction)...";
+
+            try {
+                const response = await fetch("{{ url_for('transcrire_ia_document', doc_id=doc.id) }}", {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': "{{ csrf_token() }}"
+                    }
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    textarea.value = data.transcription;
+                    statusMsg.style.color = '#4ade80';
+                    statusMsg.textContent = "✓ Transcription effectuée avec succès ! Vous pouvez la relire, l'ajuster puis l'enregistrer.";
+                } else {
+                    statusMsg.style.color = '#fca5a5';
+                    statusMsg.textContent = "❌ " + (data.error || "Une erreur est survenue lors de la transcription.");
+                }
+            } catch (err) {
+                statusMsg.style.color = '#fca5a5';
+                statusMsg.textContent = "❌ Erreur de communication avec le serveur : " + err.message;
+            } finally {
+                btn.disabled = false;
+                spinner.style.display = 'none';
+                btnText.textContent = "✨ Relancer le déchiffrage IA";
+            }
+        }
+
+        function copierTranscription() {
+            const textarea = document.getElementById('transcriptionField');
+            if (!textarea.value) return;
+            navigator.clipboard.writeText(textarea.value).then(() => {
+                alert("Transcription copiée dans le presse-papiers !");
+            }).catch(err => {
+                console.error("Erreur copie :", err);
+            });
+        }
+
+        // --- Logique du sélecteur avec recherche de personnes ---
+        (function initPersonSelectDropdown() {
+            const wrap = document.getElementById('rattacherCombobox');
+            if (!wrap) return;
+            const trigger = document.getElementById('customSelectTrigger');
+            const menu = document.getElementById('customSelectMenu');
+            const searchInput = document.getElementById('customSelectSearch');
+            const labelEl = document.getElementById('customSelectLabel');
+            const hiddenInput = document.getElementById('rattacherPersonneId');
+            const items = wrap.querySelectorAll('.custom-option-item');
+            const emptyMsg = document.getElementById('customOptionsEmpty');
+
+            function filterItems(query) {
+                const q = query.trim().toLowerCase();
+                let visibleCount = 0;
+                items.forEach(item => {
+                    const id = item.dataset.id;
+                    const searchTxt = (item.dataset.search || item.dataset.label || '').toLowerCase();
+                    if (id === '0' || !q || searchTxt.includes(q)) {
+                        item.style.display = 'flex';
+                        visibleCount++;
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+                if (emptyMsg) {
+                    emptyMsg.style.display = visibleCount === 0 ? 'block' : 'none';
+                }
+            }
+
+            trigger.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const isOpen = menu.classList.contains('open');
+                if (isOpen) {
+                    menu.classList.remove('open');
+                    trigger.classList.remove('active');
+                } else {
+                    menu.classList.add('open');
+                    trigger.classList.add('active');
+                    searchInput.value = '';
+                    filterItems('');
+                    setTimeout(() => searchInput.focus(), 50);
+                }
+            });
+
+            searchInput.addEventListener('input', (e) => {
+                filterItems(e.target.value);
+            });
+
+            searchInput.addEventListener('click', (e) => {
+                e.stopPropagation();
+            });
+
+            items.forEach(item => {
+                item.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const id = item.dataset.id;
+                    const label = item.dataset.label;
+                    hiddenInput.value = id;
+                    labelEl.textContent = label;
+                    items.forEach(it => it.classList.remove('selected'));
+                    item.classList.add('selected');
+                    menu.classList.remove('open');
+                    trigger.classList.remove('active');
+                });
+            });
+
+            document.addEventListener('click', (e) => {
+                if (!wrap.contains(e.target)) {
+                    menu.classList.remove('open');
+                    trigger.classList.remove('active');
+                }
+            });
+        })();
+    </script>
+</body>
+</html>

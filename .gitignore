@@ -14,8 +14,11 @@ uploads/
 # Divers
 .DS_Store
 *.log
+.env
+.env.*
 
 graphify-out/
 .claude/settings.json
 CLAUDE.md
 famiya-*.ged
+.vscode/

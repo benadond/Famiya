@@ -316,11 +316,19 @@
                                             <li style="margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.6); padding: 0.5rem 0.75rem; border-radius: 8px;">
                                                 <div>
                                                     {% if doc.is_image %}
-                                                        <a href="/uploads/{{ doc.nom_fichier }}" target="_blank" class="btn-link" style="font-weight: 600;">
-                                                            📷 {{ doc.nom_original }}
-                                                        </a>
-                                                        <a href="/uploads/{{ doc.nom_fichier }}" target="_blank" style="display: block; margin-top: 0.3rem;">
-                                                            <img src="/uploads/{{ doc.nom_fichier }}" alt="{{ doc.nom_original }}" style="max-height: 90px; max-width: 150px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2);">
+                                                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                                                            <a href="/uploads/{{ doc.nom_fichier }}" target="_blank" class="btn-link" style="font-weight: 600;">
+                                                                📷 {{ doc.nom_original }}
+                                                            </a>
+                                                            {% if doc.transcription %}
+                                                                <span class="badge" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3); font-size: 0.72rem;">✓ Transcrit</span>
+                                                            {% endif %}
+                                                            <a href="{{ url_for('transcription_document', doc_id=doc.id) }}" class="btn btn-secondary" style="font-size: 0.72rem; padding: 0.2rem 0.55rem; border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;">
+                                                                📜 {% if doc.transcription %}Voir / Modifier la transcription{% else %}✨ Transcrire l'acte{% endif %}
+                                                            </a>
+                                                        </div>
+                                                        <a href="{{ url_for('transcription_document', doc_id=doc.id) }}" style="display: block; margin-top: 0.4rem;" title="Ouvrir dans l'atelier de transcription">
+                                                            <img src="/uploads/{{ doc.nom_fichier }}" alt="{{ doc.nom_original }}" style="max-height: 90px; max-width: 150px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); transition: transform 0.15s ease;" onmouseover="this.style.transform='scale(1.03)'" onmouseout="this.style.transform='scale(1)'">
                                                         </a>
                                                     {% else %}
                                                         <a href="/uploads/{{ doc.nom_fichier }}" target="_blank" class="btn-link" style="font-weight: 600;">

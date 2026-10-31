@@ -396,6 +396,7 @@ class Document(db.Model):
     nom_original = db.Column(db.String(255), nullable=False)
     mimetype = db.Column(db.String(100), nullable=True)
     date_upload = db.Column(db.String(100), nullable=True)
+    transcription = db.Column(db.Text, nullable=True)
 
     source = db.relationship('Source', backref=db.backref('documents', cascade='all, delete-orphan', lazy=True))
 

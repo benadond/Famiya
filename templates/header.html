@@ -72,6 +72,39 @@
         color: #38bdf8;
     }
 
+    .btn-nav-transcription {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.42rem 0.95rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #f8fafc !important;
+        background: linear-gradient(135deg, rgba(2, 132, 199, 0.22) 0%, rgba(124, 58, 237, 0.22) 100%);
+        border: 1px solid rgba(56, 189, 248, 0.45);
+        border-radius: var(--border-radius, 8px);
+        text-decoration: none;
+        transition: all 0.2s ease;
+        box-shadow: 0 0 12px rgba(2, 132, 199, 0.15);
+    }
+
+    .btn-nav-transcription:hover {
+        background: linear-gradient(135deg, rgba(2, 132, 199, 0.38) 0%, rgba(124, 58, 237, 0.38) 100%);
+        border-color: #38bdf8;
+        box-shadow: 0 0 16px rgba(56, 189, 248, 0.3);
+        transform: translateY(-1px);
+    }
+
+    .btn-nav-transcription .ai-pill {
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        background: #0284c7;
+        color: #ffffff;
+        padding: 1px 6px;
+        border-radius: 9999px;
+    }
+
     /* ---- Hamburger button (mobile only) ---- */
     .hamburger-btn {
         display: none;
@@ -388,6 +421,7 @@
                     <a href="{{ url_for('recherche_mon_arbre') }}" class="famiya-dropdown-item">🔎 Rechercher dans mon arbre</a>
                     <a href="{{ url_for('chronologie') }}" class="famiya-dropdown-item">📅 Chronologie</a>
                     <a href="{{ url_for('carte') }}" class="famiya-dropdown-item">🗺️ Carte des lieux</a>
+                    <a href="{{ url_for('atelier_transcription') }}" class="famiya-dropdown-item" style="color: #38bdf8; font-weight: 600;">📜 Transcrire un acte <span style="font-size: 0.65rem; background: rgba(56, 189, 248, 0.2); color: #38bdf8; padding: 1px 5px; border-radius: 6px; margin-left: 4px;">IA</span></a>
                     <a href="{{ url_for('importer_gedcom') }}" class="famiya-dropdown-item">🔄 Import / Export GEDCOM</a>
                     {% if peut_gerer_membres %}
                         <a href="{{ url_for('membres_arbre') }}" class="famiya-dropdown-item">👥 Membres de mon arbre</a>
@@ -395,6 +429,12 @@
                     <a href="{{ url_for('arbres_partages') }}" class="famiya-dropdown-item">🤝 Mes arbres partagés</a>
                 </div>
             </div>
+
+            <!-- Bouton mise en valeur Transcrire un acte -->
+            <a href="{{ url_for('atelier_transcription') }}" class="btn btn-nav-transcription" title="Déchiffrer et transcrire un acte ancien par IA">
+                <span>📜 Transcrire un acte</span>
+                <span class="ai-pill">IA</span>
+            </a>
 
             <!-- Menu déroulant Correspondances & Doublons -->
             <div class="famiya-dropdown">
@@ -472,6 +512,10 @@
             <a href="{{ url_for('recherche_mon_arbre') }}" class="mobile-nav-link">🔎 Rechercher dans mon arbre</a>
             <a href="{{ url_for('chronologie') }}" class="mobile-nav-link">📅 Chronologie</a>
             <a href="{{ url_for('carte') }}" class="mobile-nav-link">🗺️ Carte des lieux</a>
+            <a href="{{ url_for('atelier_transcription') }}" class="mobile-nav-link" style="background: linear-gradient(135deg, rgba(2, 132, 199, 0.2) 0%, rgba(124, 58, 237, 0.2) 100%); border: 1px solid rgba(56, 189, 248, 0.35); font-weight: 600; color: #f8fafc; display: flex; justify-content: space-between; align-items: center;">
+                <span>📜 Transcrire un acte</span>
+                <span style="font-size: 0.65rem; font-weight: 700; background: #0284c7; color: #fff; padding: 1px 6px; border-radius: 9999px;">IA</span>
+            </a>
             <a href="{{ url_for('importer_gedcom') }}" class="mobile-nav-link">🔄 Import / Export GEDCOM</a>
             {% if peut_gerer_membres %}
                 <a href="{{ url_for('membres_arbre') }}" class="mobile-nav-link">👥 Membres de mon arbre</a>

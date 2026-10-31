@@ -5,7 +5,7 @@ from flask import Flask
 from extensions import csrf, db, login_manager
 from migrations import appliquer_migrations, migrer_arbres
 from models import (
-    Arbre, ArbreMembre, Invitation, Personne, ROLES_ARBRE, Source, Union, User,
+    Arbre, ArbreMembre, Document, Invitation, Personne, ROLES_ARBRE, Source, Union, User,
     hash_token_invitation,
 )
 from routes.admin import register_routes as register_admin_routes
@@ -36,7 +36,7 @@ from services.scoring import (
 )
 
 __all__ = [
-    'app', 'db', 'User', 'Personne', 'Union', 'Source', 'Arbre', 'ArbreMembre',
+    'app', 'db', 'User', 'Personne', 'Union', 'Source', 'Document', 'Arbre', 'ArbreMembre',
     'Invitation', 'ROLES_ARBRE', 'hash_token_invitation', 'migrer_arbres',
     'DROITS_PAR_ROLE', 'arbre_courant', 'peut', 'role_dans_arbre',
     'creer_admin_par_defaut', 'creer_arbre_par_defaut', 'creer_demo_par_defaut',
@@ -46,6 +46,16 @@ __all__ = [
     'normalize_place', 'normalize_prenom', 'parse_fuzzy_date', 'places_match',
     'get_person_choices', 'build_family_tree_data',
 ]
+
+# Chargement automatique des variables d'environnement locales (.env)
+env_path = os.path.join(os.path.dirname(__file__), '.env')
+if os.path.exists(env_path):
+    with open(env_path, 'r', encoding='utf-8') as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith('#') and '=' in line:
+                k, v = line.split('=', 1)
+                os.environ.setdefault(k.strip(), v.strip())
 
 app = Flask(__name__)
 csrf.init_app(app)

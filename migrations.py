@@ -96,3 +96,9 @@ def appliquer_migrations():
         db.session.commit()
     except Exception:
         db.session.rollback()
+
+    try:
+        db.session.execute(text("ALTER TABLE document ADD COLUMN transcription TEXT"))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
