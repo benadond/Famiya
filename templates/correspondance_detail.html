@@ -237,6 +237,7 @@
                 </div>
             </div>
 
+            {% if peut('modification') %}
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                 {% if m.statut != 'confirme' %}
                     <form method="POST" action="{{ url_for('changer_statut_correspondance') }}">
@@ -268,6 +269,7 @@
                     </form>
                 {% endif %}
             </div>
+            {% endif %}
         </div>
 
         <div class="detail-card">
@@ -400,9 +402,11 @@
                             {% for r in m.valeurs_rejetees_p1 %}
                                 <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(239,68,68,0.1); padding: 4px 8px; border-radius: 6px; margin-bottom: 4px; font-size: 0.8rem; color: #fca5a5;">
                                     <span>{{ r.champ }} : <strong>"{{ r.valeur_rejetee }}"</strong></span>
+                                    {% if peut('modification') %}
                                     <form method="POST" action="{{ url_for('supprimer_valeur_rejetee', id=r.id) }}" style="margin: 0;" onsubmit="return confirm('Annuler le rejet de cette valeur ?');">
                                         <button type="submit" style="background: none; border: none; color: #f87171; cursor: pointer; font-size: 0.75rem; text-decoration: underline;">Annuler</button>
                                     </form>
+                                    {% endif %}
                                 </div>
                             {% endfor %}
                         </div>

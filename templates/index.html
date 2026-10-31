@@ -177,15 +177,17 @@
                 Votre arbre généalogique est prêt à recevoir vos premières personnes. Choisissez comment vous souhaitez démarrer l'aventure :
             </p>
 
+            {% if peut('ajout') %}
             <div class="action-buttons-grid">
                 <a href="{{ url_for('ajouter_personne') }}" class="btn-onboarding-primary">
                     👤 Créer ma première personne (Moi-même)
                 </a>
-                
+
                 <a href="{{ url_for('importer_gedcom') }}" class="btn-onboarding-secondary">
                     📥 Importer un fichier GEDCOM
                 </a>
             </div>
+            {% endif %}
 
             <div class="features-row">
                 <div class="feature-box">

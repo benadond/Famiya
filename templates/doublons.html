@@ -262,9 +262,11 @@
                         </div>
                     </div>
 
+                    {% if peut('validation_fusions') %}
                     <a href="{{ url_for('fusionner_doublon', p1_id=d.my_person.id, p2_id=d.other_person.id) }}" class="btn-merge">
                         ⚡ Choisir et fusionner ces deux fiches
                     </a>
+                    {% endif %}
                 </div>
             {% endfor %}
         {% endif %}

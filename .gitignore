@@ -9,6 +9,7 @@ instance/
 
 # Fichiers uploadés : photos, documents (données personnelles)
 static/uploads/
+uploads/
 
 # Divers
 .DS_Store

@@ -1,7 +1,7 @@
 import json
 from datetime import datetime
 
-from flask import flash, redirect, render_template, request, url_for
+from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from extensions import db
@@ -10,11 +10,17 @@ from models import (
     User, ValeurRejetee,
 )
 from services.arbre import cleanup_duplicate_unions, serialize_personne
-from services.permissions import arbre_courant, arbre_pour_utilisateur
+from services.permissions import arbre_courant, arbre_pour_utilisateur, peut
 from services.scoring import compare_persons
 
-def find_tree_matches(user):
-    arbre = arbre_pour_utilisateur(user)
+def find_tree_matches(user_or_arbre=None):
+    if isinstance(user_or_arbre, Arbre):
+        arbre = user_or_arbre
+    elif isinstance(user_or_arbre, User):
+        arbre = arbre_courant() if arbre_courant() else arbre_pour_utilisateur(user_or_arbre)
+    else:
+        arbre = arbre_courant()
+
     if not arbre or not arbre.proprietaire.partage_correspondances:
         return []
 
@@ -45,8 +51,18 @@ def find_tree_matches(user):
     return matches
 
 
-def find_internal_duplicates(user):
-    my_persons = Personne.query.filter_by(arbre_id=arbre_pour_utilisateur(user).id).order_by(Personne.id).all()
+def find_internal_duplicates(user_or_arbre=None):
+    if isinstance(user_or_arbre, Arbre):
+        arbre = user_or_arbre
+    elif isinstance(user_or_arbre, User):
+        arbre = arbre_courant() if arbre_courant() else arbre_pour_utilisateur(user_or_arbre)
+    else:
+        arbre = arbre_courant()
+
+    if not arbre:
+        return []
+
+    my_persons = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.id).all()
     if len(my_persons) < 2:
         return []
 
@@ -68,7 +84,12 @@ def register_routes(app):
     @app.route('/correspondances')
     @login_required
     def correspondances():
-        matches = find_tree_matches(current_user)
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        matches = find_tree_matches(arbre)
         nouveaux_matches = [m for m in matches if m['statut'] == 'nouveau']
         anciens_matches = [m for m in matches if m['statut'] != 'nouveau']
         return render_template('correspondances.html', nouveaux_matches=nouveaux_matches, anciens_matches=anciens_matches, total_matches=len(matches))
@@ -76,10 +97,15 @@ def register_routes(app):
     @app.route('/correspondance/<int:my_person_id>/<int:other_person_id>')
     @login_required
     def correspondance_detail(my_person_id, other_person_id):
-        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre.id).first_or_404()
         other_person = Personne.query.get_or_404(other_person_id)
 
-        if other_person.arbre_id == arbre_courant().id or not other_person.arbre.proprietaire.partage_correspondances:
+        if other_person.arbre_id == arbre.id or not other_person.arbre or not other_person.arbre.proprietaire or not other_person.arbre.proprietaire.partage_correspondances:
             flash("Cet arbre ne participe pas au partage des correspondances.", "danger")
             return redirect(url_for('correspondances'))
 
@@ -89,17 +115,30 @@ def register_routes(app):
             return redirect(url_for('correspondances'))
 
         statut_record = CorrespondanceStatut.query.filter_by(
-            arbre_id=arbre_courant().id,
+            arbre_id=arbre.id,
             my_person_id=my_person.id,
             other_person_id=other_person.id
         ).first()
 
         match_res['statut'] = statut_record.statut if statut_record else 'nouveau'
+        if not peut(current_user, arbre, 'modification'):
+            for k, f in match_res.get('field_info', {}).items():
+                if k not in ('pere', 'mere'):
+                    f['show_actions'] = False
+        if not peut(current_user, arbre, 'ajout'):
+            for k in ('pere', 'mere'):
+                if k in match_res.get('field_info', {}):
+                    match_res['field_info'][k]['show_actions'] = False
         return render_template('correspondance_detail.html', m=match_res)
 
     @app.route('/correspondance/statut', methods=['POST'])
     @login_required
     def changer_statut_correspondance():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
         my_person_id = request.form.get('my_person_id', type=int)
         other_person_id = request.form.get('other_person_id', type=int)
         statut = request.form.get('statut', '').strip()
@@ -108,10 +147,10 @@ def register_routes(app):
             flash("Mise à jour de statut invalide.", "danger")
             return redirect(url_for('correspondances'))
 
-        Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
+        Personne.query.filter_by(id=my_person_id, arbre_id=arbre.id).first_or_404()
 
         record = CorrespondanceStatut.query.filter_by(
-            arbre_id=arbre_courant().id,
+            arbre_id=arbre.id,
             my_person_id=my_person_id,
             other_person_id=other_person_id
         ).first()
@@ -119,7 +158,7 @@ def register_routes(app):
         if not record:
             record = CorrespondanceStatut(
                 user_id=current_user.id,
-                arbre_id=arbre_courant().id,
+                arbre_id=arbre.id,
                 my_person_id=my_person_id,
                 other_person_id=other_person_id,
                 statut=statut
@@ -142,6 +181,11 @@ def register_routes(app):
     @app.route('/correspondance/copier-champ', methods=['POST'])
     @login_required
     def copier_champ_correspondance():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
         my_person_id = request.form.get('my_person_id', type=int)
         other_person_id = request.form.get('other_person_id', type=int)
         field_name = request.form.get('field_name', '').strip()
@@ -163,13 +207,13 @@ def register_routes(app):
             flash("Demande de copie invalide.", "danger")
             return redirect(url_for('correspondances'))
 
-        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first()
+        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre.id).first()
         if not my_person:
             flash("Personne non trouvée dans votre arbre.", "danger")
             return redirect(url_for('correspondances'))
 
         other_person = Personne.query.get(other_person_id)
-        if not other_person or other_person.arbre_id == arbre_courant().id or not other_person.arbre or not other_person.arbre.proprietaire.partage_correspondances:
+        if not other_person or other_person.arbre_id == arbre.id or not other_person.arbre or not other_person.arbre.proprietaire.partage_correspondances:
             flash("Accès non autorisé aux données de l'autre arbre.", "danger")
             return redirect(url_for('correspondances'))
 
@@ -190,6 +234,11 @@ def register_routes(app):
     @app.route('/correspondance/copier-parent', methods=['POST'])
     @login_required
     def copier_parent_correspondance():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'ajout'):
+            abort(403)
         my_person_id = request.form.get('my_person_id', type=int)
         target_parent_id = request.form.get('target_parent_id', type=int)
         role = request.form.get('role', '').strip()
@@ -198,18 +247,19 @@ def register_routes(app):
             flash("Demande d'ajout de parent invalide.", "danger")
             return redirect(url_for('correspondances'))
 
-        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first()
+        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre.id).first()
         if not my_person:
             flash("Personne non trouvée dans votre arbre.", "danger")
             return redirect(url_for('correspondances'))
 
         target_parent = Personne.query.get(target_parent_id)
-        if not target_parent or target_parent.arbre_id == arbre_courant().id or not target_parent.arbre or not target_parent.arbre.proprietaire.partage_correspondances:
+        if not target_parent or target_parent.arbre_id == arbre.id or not target_parent.arbre or not target_parent.arbre.proprietaire.partage_correspondances:
             flash("Accès non autorisé aux données de l'autre arbre.", "danger")
             return redirect(url_for('correspondances'))
 
         new_parent = Personne(
             user_id=current_user.id,
+            arbre_id=arbre.id,
             nom=target_parent.nom,
             prenom=target_parent.prenom,
             nom_jeune_fille=target_parent.nom_jeune_fille,
@@ -249,6 +299,7 @@ def register_routes(app):
 
             new_union = Union(
                 user_id=current_user.id,
+                arbre_id=arbre.id,
                 conjoint1_id=c1_id or c2_id,
                 conjoint2_id=c2_id if c1_id else None,
                 type_union='mariage'
@@ -266,6 +317,11 @@ def register_routes(app):
     @app.route('/correspondance/rejeter-valeur', methods=['POST'])
     @login_required
     def rejeter_valeur_correspondance():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
         my_person_id = request.form.get('my_person_id', type=int)
         other_person_id = request.form.get('other_person_id', type=int)
         field_name = request.form.get('field_name', '').strip()
@@ -287,7 +343,7 @@ def register_routes(app):
             flash("Demande de rejet de valeur invalide.", "danger")
             return redirect(url_for('correspondances'))
 
-        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
+        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre.id).first_or_404()
 
         existing = ValeurRejetee.query.filter_by(
             user_id=current_user.id,
@@ -317,7 +373,14 @@ def register_routes(app):
     @app.route('/valeur-rejetee/supprimer/<int:id>', methods=['POST'])
     @login_required
     def supprimer_valeur_rejetee(id):
-        rejet = ValeurRejetee.query.filter_by(id=id, user_id=current_user.id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
+        rejet = ValeurRejetee.query.get_or_404(id)
+        if not rejet.personne or rejet.personne.arbre_id != arbre.id:
+            abort(404)
         p_id = rejet.personne_id
         val = rejet.valeur_rejetee
         db.session.delete(rejet)
@@ -328,12 +391,22 @@ def register_routes(app):
     @app.route('/doublons')
     @login_required
     def liste_doublons():
-        duplicates = find_internal_duplicates(current_user)
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        duplicates = find_internal_duplicates(arbre)
         return render_template('doublons.html', duplicates=duplicates)
 
     @app.route('/doublon/fusionner', methods=['GET', 'POST'])
     @login_required
     def fusionner_doublon():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'validation_fusions'):
+            abort(403)
         p1_id = request.args.get('p1_id', type=int) or request.form.get('p1_id', type=int)
         p2_id = request.args.get('p2_id', type=int) or request.form.get('p2_id', type=int)
 
@@ -341,8 +414,8 @@ def register_routes(app):
             flash("Sélection de doublons invalide.", "danger")
             return redirect(url_for('liste_doublons'))
 
-        p1 = Personne.query.filter_by(id=p1_id, arbre_id=arbre_courant().id).first_or_404()
-        p2 = Personne.query.filter_by(id=p2_id, arbre_id=arbre_courant().id).first_or_404()
+        p1 = Personne.query.filter_by(id=p1_id, arbre_id=arbre.id).first_or_404()
+        p2 = Personne.query.filter_by(id=p2_id, arbre_id=arbre.id).first_or_404()
 
         match_info = compare_persons(p1, p2)
         if not match_info:
@@ -392,7 +465,7 @@ def register_routes(app):
 
             fusion_hist = FusionHistorique(
                 user_id=current_user.id,
-                arbre_id=arbre_courant().id,
+                arbre_id=arbre.id,
                 keep_personne_id=keep_p.id,
                 keep_nom=f"{keep_p.prenom} {keep_p.nom}",
                 remove_nom=f"{remove_p.prenom} {remove_p.nom}",
@@ -447,13 +520,23 @@ def register_routes(app):
     @app.route('/fusions-recentes')
     @login_required
     def fusions_recentes():
-        fusions = FusionHistorique.query.filter_by(arbre_id=arbre_courant().id).order_by(FusionHistorique.created_at.desc()).all()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        fusions = FusionHistorique.query.filter_by(arbre_id=arbre.id).order_by(FusionHistorique.created_at.desc()).all()
         return render_template('fusions_recentes.html', fusions=fusions)
 
     @app.route('/fusion/<int:id>/annuler', methods=['POST'])
     @login_required
     def annuler_fusion(id):
-        fusion = FusionHistorique.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'validation_fusions'):
+            abort(403)
+        fusion = FusionHistorique.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
 
         if fusion.statut == 'annulee':
             flash("Cette fusion a déjà été annulée.", "info")
@@ -476,12 +559,12 @@ def register_routes(app):
             existing = Personne.query.get(remove_id) if remove_id else None
 
             if existing:
-                restored_p = Personne(user_id=current_user.id)
+                restored_p = Personne(user_id=current_user.id, arbre_id=arbre.id)
                 for f in fields_to_copy:
                     if f in remove_data:
                         setattr(restored_p, f, remove_data[f])
             else:
-                restored_p = Personne(id=remove_id, user_id=current_user.id)
+                restored_p = Personne(id=remove_id, user_id=current_user.id, arbre_id=arbre.id)
                 for f in fields_to_copy:
                     if f in remove_data:
                         setattr(restored_p, f, remove_data[f])
@@ -492,7 +575,7 @@ def register_routes(app):
             db.session.flush()
 
             # Rétablir les valeurs de keep_p
-            keep_p = Personne.query.filter_by(id=keep_data['id'], arbre_id=arbre_courant().id).first()
+            keep_p = Personne.query.filter_by(id=keep_data['id'], arbre_id=arbre.id).first()
             if keep_p:
                 for f in fields_to_copy:
                     if f in keep_data:
@@ -502,13 +585,13 @@ def register_routes(app):
 
             # Rétablir les sources rattachées à remove_p
             for s_id in snapshot.get('transferred_source_ids', []):
-                source = Source.query.filter_by(id=s_id, arbre_id=arbre_courant().id).first()
+                source = Source.query.filter_by(id=s_id, arbre_id=arbre.id).first()
                 if source:
                     source.personne_id = restored_p.id
 
             # Rétablir les unions de remove_p
             for u_info in snapshot.get('unions_remove', []):
-                u = Union.query.filter_by(id=u_info['id'], arbre_id=arbre_courant().id).first()
+                u = Union.query.filter_by(id=u_info['id'], arbre_id=arbre.id).first()
                 if u:
                     if u_info['role'] == 'conjoint1':
                         u.conjoint1_id = restored_p.id
@@ -519,6 +602,7 @@ def register_routes(app):
                     c2 = restored_p.id if u_info['role'] == 'conjoint2' else u_info['conjoint2_id']
                     new_u = Union(
                         user_id=current_user.id,
+                        arbre_id=arbre.id,
                         conjoint1_id=c1,
                         conjoint2_id=c2,
                         type_union=u_info.get('type_union', 'mariage'),

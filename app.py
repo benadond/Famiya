@@ -65,8 +65,8 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 # True en production (HTTPS), False en local (HTTP)
 app.config['SESSION_COOKIE_SECURE'] = not bool(os.environ.get('FLASK_DEBUG', ''))
 
-# Dossier d'upload pour les fichiers dans static/uploads
-UPLOAD_FOLDER = os.path.join(app.root_path, 'static', 'uploads')
+# Dossier d'upload pour les fichiers (sécurisé, hors de static)
+UPLOAD_FOLDER = os.environ.get('FAMIYA_UPLOAD_FOLDER') or os.path.join(app.root_path, 'uploads')
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 

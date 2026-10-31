@@ -3,7 +3,8 @@ import uuid
 from datetime import datetime
 
 from flask import (
-    Response, abort, flash, jsonify, redirect, render_template, request, url_for,
+    Response, abort, flash, jsonify, redirect, render_template, request,
+    send_from_directory, url_for,
 )
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
@@ -13,20 +14,24 @@ from forms import (
     DocumentForm, GedcomImportForm, PersonneForm, SourceForm, UnionForm,
 )
 from models import (
-    CorrespondanceStatut, Document, Personne, Source, Union, ValeurRejetee,
+    CorrespondanceStatut, Document, FusionHistorique, Personne, Source, Union, ValeurRejetee,
 )
 from services.arbre import get_or_create_union
 from services.gedcom import generate_gedcom_content, parse_and_import_gedcom
 from services.permissions import (
     admin_required, arbre_courant, arbre_id_pour_user_id,
+    is_personne_contemporaine, peut, should_anonymize_person_for_public,
 )
 from services.scoring import normalize_text
 
-def get_person_choices(exclude_id=None, user_id=None):
-    if user_id is None and current_user.is_authenticated:
-        user_id = current_user.id
-
-    personnes = Personne.query.filter_by(arbre_id=arbre_id_pour_user_id(user_id)).order_by(Personne.nom, Personne.prenom).all()
+def get_person_choices(exclude_id=None, user_id=None, arbre_id=None):
+    if arbre_id is None:
+        if current_user.is_authenticated:
+            cur = arbre_courant()
+            arbre_id = cur.id if cur else arbre_id_pour_user_id(current_user.id)
+        elif user_id:
+            arbre_id = arbre_id_pour_user_id(user_id)
+    personnes = Personne.query.filter_by(arbre_id=arbre_id).order_by(Personne.nom, Personne.prenom).all() if arbre_id else []
     choices = [(0, '-- Aucun / Inconnu --')]
     for p in personnes:
         if exclude_id is None or p.id != exclude_id:
@@ -132,11 +137,13 @@ def register_routes(app):
         gen_haut = request.args.get('gen_haut', default=2, type=int)
         gen_bas = request.args.get('gen_bas', default=2, type=int)
 
-        target_user_id = current_user.id
         if current_user.is_admin and user_id:
-            target_user_id = user_id
-
-        arbre_id = arbre_id_pour_user_id(target_user_id)
+            arbre_id = arbre_id_pour_user_id(user_id)
+        else:
+            arbre = arbre_courant()
+            if not arbre or not peut(current_user, arbre, 'lecture'):
+                abort(403)
+            arbre_id = arbre.id
         if personne_id:
             personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_id).first()
         else:
@@ -165,19 +172,21 @@ def register_routes(app):
     @login_required
     def arbre_vue(id=None):
         personne_id = id or request.args.get('id', type=int)
+        arbre = arbre_courant()
+        if not arbre or not peut(current_user, arbre, 'lecture'):
+            abort(403)
 
         if personne_id:
             if current_user.is_admin:
                 personne = Personne.query.get(personne_id)
                 if personne and personne.user_id != current_user.id:
                     return redirect(url_for('admin_user_tree', user_id=personne.user_id, id=personne.id))
-            else:
-                personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_courant().id).first()
+            personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre.id).first_or_404()
         else:
-            personne = Personne.query.filter_by(arbre_id=arbre_courant().id).first()
+            personne = Personne.query.filter_by(arbre_id=arbre.id).first()
 
         if not personne:
-            toutes_personnes = Personne.query.filter_by(arbre_id=arbre_courant().id).order_by(Personne.nom, Personne.prenom).all()
+            toutes_personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
             return render_template('index.html', toutes_personnes=toutes_personnes)
 
         gen_haut = request.args.get('gen_haut', 2, type=int)
@@ -186,7 +195,7 @@ def register_routes(app):
         gen_bas = max(1, min(4, gen_bas))
 
         tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
-        toutes_personnes = Personne.query.filter_by(arbre_id=arbre_courant().id).order_by(Personne.nom, Personne.prenom).all()
+        toutes_personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
 
         return render_template(
             'arbre.html',
@@ -200,19 +209,25 @@ def register_routes(app):
     @app.route('/personnes')
     @login_required
     def liste_personnes():
-        personnes = Personne.query.filter_by(arbre_id=arbre_courant().id).order_by(Personne.nom, Personne.prenom).all()
+        arbre = arbre_courant()
+        if not arbre or not peut(current_user, arbre, 'lecture'):
+            abort(403)
+        personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
         return render_template('personnes.html', personnes=personnes)
 
     @app.route('/mon-arbre/recherche')
     @login_required
     def recherche_mon_arbre():
+        arbre = arbre_courant()
+        if not arbre or not peut(current_user, arbre, 'lecture'):
+            abort(403)
         q = normalize_text(request.args.get('q', ''))
         lieu = normalize_text(request.args.get('lieu', ''))
         statut = request.args.get('statut', '')
         sexe = request.args.get('sexe', '')
         avec_source = request.args.get('avec_source') == '1'
 
-        query = Personne.query.filter_by(arbre_id=arbre_courant().id)
+        query = Personne.query.filter_by(arbre_id=arbre.id)
         if statut == 'décédé':
             query = query.filter(Personne.statut_vital.in_(['décédé', 'decede']))
         elif statut == 'inconnu':
@@ -243,24 +258,40 @@ def register_routes(app):
     @app.route('/personne/<int:id>')
     @login_required
     def fiche_personne(id):
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
         if current_user.is_admin:
             personne = Personne.query.get_or_404(id)
             if personne.user_id != current_user.id:
                 return redirect(url_for('admin_user_personne_detail', user_id=personne.user_id, personne_id=personne.id))
             return render_template('personne.html', personne=personne)
-        personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
         return render_template('personne.html', personne=personne)
 
     @app.route('/personne/<int:id>/parents', methods=['GET', 'POST'])
     @login_required
     def definir_parents(id):
-        personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if request.method == 'POST':
+            if not peut(current_user, arbre, 'modification'):
+                abort(403)
+        else:
+            if not peut(current_user, arbre, 'lecture'):
+                abort(403)
+        personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
 
         if request.method == 'POST':
             action = request.form.get('action')
 
             if action == 'retirer':
                 personne.union_parentale_id = None
+                personne.modifie_par_id = current_user.id
+                personne.date_modification = datetime.utcnow()
                 db.session.commit()
                 flash(f"La filiation parentale de {personne.prenom} {personne.nom} a été retirée.", "success")
                 return redirect(url_for('fiche_personne', id=id))
@@ -268,9 +299,11 @@ def register_routes(app):
             elif action == 'rattacher_union':
                 union_id = request.form.get('union_id', type=int)
                 if union_id:
-                    u = Union.query.filter_by(id=union_id, arbre_id=arbre_courant().id).first()
+                    u = Union.query.filter_by(id=union_id, arbre_id=arbre.id).first()
                     if u:
                         personne.union_parentale_id = u.id
+                        personne.modifie_par_id = current_user.id
+                        personne.date_modification = datetime.utcnow()
                         db.session.commit()
                         flash(f"{personne.prenom} {personne.nom} est maintenant rattaché(e) à l'union {u.label_couple}.", "success")
                         return redirect(url_for('fiche_personne', id=id))
@@ -284,12 +317,13 @@ def register_routes(app):
                 if not pere_id and not mere_id:
                     flash("Veuillez sélectionner au moins un parent (père et/ou mère).", "danger")
                 else:
-                    arbre_id = arbre_courant().id
                     parents_ids = [parent_id for parent_id in (pere_id, mere_id) if parent_id]
-                    if Personne.query.filter(Personne.id.in_(parents_ids), Personne.arbre_id == arbre_id).count() != len(set(parents_ids)):
+                    if Personne.query.filter(Personne.id.in_(parents_ids), Personne.arbre_id == arbre.id).count() != len(set(parents_ids)):
                         abort(404)
-                    existing_union = get_or_create_union(pere_id, mere_id, type_u, user_id=current_user.id, arbre_id=arbre_id)
+                    existing_union = get_or_create_union(pere_id, mere_id, type_u, user_id=current_user.id, arbre_id=arbre.id)
                     personne.union_parentale_id = existing_union.id
+                    personne.modifie_par_id = current_user.id
+                    personne.date_modification = datetime.utcnow()
                     db.session.commit()
                     flash(f"Union parentale enregistrée. {personne.prenom} {personne.nom} y a été rattaché(e).", "success")
                     return redirect(url_for('fiche_personne', id=id))
@@ -310,6 +344,8 @@ def register_routes(app):
                 if nouveau_pere_prenom and nouveau_pere_nom:
                     pere_obj = Personne(
                         user_id=current_user.id,
+                        arbre_id=arbre.id,
+                        modifie_par_id=current_user.id,
                         prenom=nouveau_pere_prenom,
                         nom=nouveau_pere_nom,
                         sexe='M'
@@ -319,6 +355,8 @@ def register_routes(app):
                 if nouveau_mere_prenom and nouveau_mere_nom:
                     mere_obj = Personne(
                         user_id=current_user.id,
+                        arbre_id=arbre.id,
+                        modifie_par_id=current_user.id,
                         prenom=nouveau_mere_prenom,
                         nom=nouveau_mere_nom,
                         nom_jeune_fille=nouveau_mere_jeune_fille if nouveau_mere_jeune_fille else None,
@@ -335,9 +373,12 @@ def register_routes(app):
                         c1_id=pere_obj.id if pere_obj else mere_obj.id,
                         c2_id=mere_obj.id if pere_obj else None,
                         type_union=type_u,
-                        user_id=current_user.id
+                        user_id=current_user.id,
+                        arbre_id=arbre.id
                     )
                     personne.union_parentale_id = new_union.id
+                    personne.modifie_par_id = current_user.id
+                    personne.date_modification = datetime.utcnow()
                     db.session.commit()
 
                     noms_crees = []
@@ -347,8 +388,8 @@ def register_routes(app):
                     flash(f"Profil(s) créé(s) ({' et '.join(noms_crees)}) et rattaché(s) comme parents de {personne.prenom} {personne.nom}.", "success")
                     return redirect(url_for('fiche_personne', id=id))
 
-        toutes_unions = Union.query.filter_by(arbre_id=arbre_courant().id).all()
-        toutes_personnes = Personne.query.filter(Personne.arbre_id == arbre_courant().id, Personne.id != id).order_by(Personne.nom, Personne.prenom).all()
+        toutes_unions = Union.query.filter_by(arbre_id=arbre.id).all()
+        toutes_personnes = Personne.query.filter(Personne.arbre_id == arbre.id, Personne.id != id).order_by(Personne.nom, Personne.prenom).all()
 
         return render_template(
             'parents_form.html',
@@ -361,6 +402,11 @@ def register_routes(app):
     @app.route('/import', methods=['GET', 'POST'])
     @login_required
     def importer_gedcom():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'ajout'):
+            abort(403)
         form = GedcomImportForm()
         if form.validate_on_submit():
             f = form.fichier.data
@@ -378,7 +424,7 @@ def register_routes(app):
                 return render_template('import.html', form=form)
 
             try:
-                nb_p, nb_f, nb_u, nb_s = parse_and_import_gedcom(temp_path, user_id=current_user.id)
+                nb_p, nb_f, nb_u, nb_s = parse_and_import_gedcom(temp_path, user_id=current_user.id, arbre_id=arbre.id)
             except Exception as e:
                 if os.path.exists(temp_path):
                     os.remove(temp_path)
@@ -396,8 +442,13 @@ def register_routes(app):
     @app.route('/export')
     @login_required
     def exporter_gedcom():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'lecture'):
+            abort(403)
         masquer_vivants = request.args.get('masquer_vivants') in ['1', 'true', 'True', 'on']
-        gedcom_data = generate_gedcom_content(user_id=current_user.id, masquer_vivants=masquer_vivants)
+        gedcom_data = generate_gedcom_content(user_id=current_user.id, masquer_vivants=masquer_vivants, arbre_id=arbre.id)
         filename = datetime.now().strftime('famiya-%Y-%m-%d.ged')
         return Response(
             gedcom_data,
@@ -405,14 +456,18 @@ def register_routes(app):
             headers={'Content-Disposition': f'attachment; filename="{filename}"'}
         )
 
-    # Route : Vider un arbre (Accès réservé aux administrateurs)
+    # Route : Vider un arbre
     @app.route('/vider-mon-arbre', methods=['POST'])
     @app.route('/reinitialiser-base', methods=['POST'])
     @login_required
-    @admin_required
     def vider_mon_arbre():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not (current_user.is_admin or peut(current_user, arbre, 'suppression_arbre')):
+            abort(403)
         try:
-            user_sources = Source.query.filter_by(arbre_id=arbre_courant().id).all()
+            user_sources = Source.query.filter_by(arbre_id=arbre.id).all()
             for src in user_sources:
                 for doc in src.documents:
                     fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
@@ -422,12 +477,17 @@ def register_routes(app):
                         except Exception:
                             pass
 
-            CorrespondanceStatut.query.filter_by(arbre_id=arbre_courant().id).delete()
-            ValeurRejetee.query.filter_by(user_id=current_user.id).delete()
-            Document.query.filter_by(arbre_id=arbre_courant().id).delete()
-            Source.query.filter_by(arbre_id=arbre_courant().id).delete()
-            Union.query.filter_by(arbre_id=arbre_courant().id).delete()
-            Personne.query.filter_by(arbre_id=arbre_courant().id).delete()
+            CorrespondanceStatut.query.filter_by(arbre_id=arbre.id).delete()
+            FusionHistorique.query.filter_by(arbre_id=arbre.id).delete()
+            ValeurRejetee.query.filter(
+                ValeurRejetee.personne_id.in_(
+                    Personne.query.with_entities(Personne.id).filter_by(arbre_id=arbre.id)
+                )
+            ).delete(synchronize_session=False)
+            Document.query.filter_by(arbre_id=arbre.id).delete()
+            Source.query.filter_by(arbre_id=arbre.id).delete()
+            Union.query.filter_by(arbre_id=arbre.id).delete()
+            Personne.query.filter_by(arbre_id=arbre.id).delete()
             db.session.commit()
 
             flash("🗑️ Votre arbre généalogique personnel a été réinitialisé avec succès.", "success")
@@ -441,6 +501,12 @@ def register_routes(app):
     @app.route('/personne/ajouter', methods=['GET', 'POST'])
     @login_required
     def ajouter_personne():
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'ajout'):
+            abort(403)
+
         form = PersonneForm()
 
         if form.validate_on_submit():
@@ -455,6 +521,7 @@ def register_routes(app):
 
             personne = Personne(
                 user_id=current_user.id,
+                arbre_id=arbre.id,
                 modifie_par_id=current_user.id,
                 date_modification=datetime.utcnow(),
                 nom=form.nom.data,
@@ -482,7 +549,12 @@ def register_routes(app):
     @app.route('/personne/<int:id>/modifier', methods=['GET', 'POST'])
     @login_required
     def modifier_personne(id):
-        personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
         form = PersonneForm(obj=personne)
 
         if form.validate_on_submit():
@@ -525,7 +597,12 @@ def register_routes(app):
     @app.route('/personne/<int:id>/supprimer', methods=['POST'])
     @login_required
     def supprimer_personne(id):
-        personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'suppression'):
+            abort(403)
+        personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
         db.session.delete(personne)
         db.session.commit()
         return redirect(url_for('liste_personnes'))
@@ -534,9 +611,14 @@ def register_routes(app):
     @app.route('/personne/<int:id>/union/ajouter', methods=['GET', 'POST'])
     @login_required
     def ajouter_union(id):
-        personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'ajout'):
+            abort(403)
+        personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
         form = UnionForm()
-        form.conjoint_id.choices = get_person_choices(exclude_id=id, user_id=current_user.id)
+        form.conjoint_id.choices = get_person_choices(exclude_id=id, user_id=current_user.id, arbre_id=arbre.id)
 
         if form.validate_on_submit():
             conjoint2_id = form.conjoint_id.data if form.conjoint_id.data and form.conjoint_id.data > 0 else None
@@ -548,7 +630,7 @@ def register_routes(app):
                 date_union=form.date_union.data,
                 lieu_union=form.lieu_union.data,
                 user_id=current_user.id,
-                arbre_id=arbre_courant().id
+                arbre_id=arbre.id
             )
             if form.notes.data:
                 union.notes = form.notes.data
@@ -561,8 +643,14 @@ def register_routes(app):
     @app.route('/union/<int:union_id>/supprimer', methods=['POST'])
     @login_required
     def supprimer_union(union_id):
-        union = Union.query.filter_by(id=union_id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'suppression'):
+            abort(403)
+        union = Union.query.filter_by(id=union_id, arbre_id=arbre.id).first_or_404()
         redirect_id = request.args.get('redirect_personne_id')
+        Personne.query.filter_by(arbre_id=arbre.id, union_parentale_id=union.id).update({'union_parentale_id': None})
         db.session.delete(union)
         db.session.commit()
 
@@ -574,13 +662,18 @@ def register_routes(app):
     @app.route('/personne/<int:id>/source/ajouter', methods=['GET', 'POST'])
     @login_required
     def ajouter_source(id):
-        personne = Personne.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'ajout'):
+            abort(403)
+        personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
         form = SourceForm()
 
         if form.validate_on_submit():
             source = Source(
                 user_id=current_user.id,
-                arbre_id=arbre_courant().id,
+                arbre_id=arbre.id,
                 personne_id=personne.id,
                 titre=form.titre.data,
                 type_source=form.type_source.data,
@@ -599,8 +692,20 @@ def register_routes(app):
     @app.route('/source/<int:source_id>/supprimer', methods=['POST'])
     @login_required
     def supprimer_source(source_id):
-        source = Source.query.filter_by(id=source_id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'suppression'):
+            abort(403)
+        source = Source.query.filter_by(id=source_id, arbre_id=arbre.id).first_or_404()
         personne_id = source.personne_id
+        for doc in source.documents:
+            fpath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
+            if os.path.exists(fpath):
+                try:
+                    os.remove(fpath)
+                except Exception:
+                    pass
         db.session.delete(source)
         db.session.commit()
         return redirect(url_for('fiche_personne', id=personne_id))
@@ -609,7 +714,12 @@ def register_routes(app):
     @app.route('/source/<int:id>/document/ajouter', methods=['GET', 'POST'])
     @login_required
     def ajouter_document(id):
-        source = Source.query.filter_by(id=id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'ajout'):
+            abort(403)
+        source = Source.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
         form = DocumentForm()
 
         if form.validate_on_submit():
@@ -623,7 +733,7 @@ def register_routes(app):
 
             doc = Document(
                 user_id=current_user.id,
-                arbre_id=arbre_courant().id,
+                arbre_id=arbre.id,
                 source_id=source.id,
                 nom_fichier=unique_name,
                 nom_original=nom_original,
@@ -640,7 +750,12 @@ def register_routes(app):
     @app.route('/document/<int:doc_id>/supprimer', methods=['POST'])
     @login_required
     def supprimer_document(doc_id):
-        doc = Document.query.filter_by(id=doc_id, arbre_id=arbre_courant().id).first_or_404()
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        if not peut(current_user, arbre, 'suppression'):
+            abort(403)
+        doc = Document.query.filter_by(id=doc_id, arbre_id=arbre.id).first_or_404()
         personne_id = doc.source.personne_id
 
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
@@ -653,3 +768,50 @@ def register_routes(app):
         db.session.delete(doc)
         db.session.commit()
         return redirect(url_for('fiche_personne', id=personne_id))
+
+    # Route : Servir les fichiers uploadés (photos, documents)
+    @app.route('/uploads/<path:filename>')
+    def servir_upload(filename):
+        # Sécurisation anti-path-traversal
+        clean_name = os.path.basename(filename)
+        if not clean_name or '..' in filename or filename.startswith('/') or filename.startswith('\\'):
+            abort(404)
+
+        upload_folder = app.config['UPLOAD_FOLDER']
+        safe_path = os.path.abspath(os.path.join(upload_folder, clean_name))
+        safe_prefix = os.path.abspath(upload_folder) + os.sep
+        if not safe_path.startswith(safe_prefix) or not os.path.isfile(safe_path):
+            abort(404)
+
+        personne = Personne.query.filter_by(photo=clean_name).first()
+        doc = Document.query.filter_by(nom_fichier=clean_name).first() if not personne else None
+
+        if not personne and not doc:
+            abort(404)
+
+        arbre = personne.arbre if personne else doc.arbre
+
+        # (a) Utilisateur connecté et membre de l'arbre avec droit de lecture
+        if current_user.is_authenticated:
+            if current_user.is_admin or (arbre and peut(current_user, arbre, 'lecture')):
+                return send_from_directory(upload_folder, clean_name)
+
+        # Les documents sources sont des pièces d'archives privées (seuls les membres y accèdent)
+        if doc:
+            abort(404)
+
+        # (b) Visiteur public : réservé aux photos de profil de fiches publiques
+        if not personne:
+            abort(404)
+
+        if personne.statut_vital == 'vivant' or is_personne_contemporaine(personne):
+            abort(404)
+
+        if should_anonymize_person_for_public(personne):
+            abort(404)
+
+        return send_from_directory(upload_folder, clean_name)
+
+    @app.route('/static/uploads/<path:filename>')
+    def rediriger_ancien_upload(filename):
+        return redirect(url_for('servir_upload', filename=filename))

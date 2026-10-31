@@ -184,7 +184,7 @@ class Personne(db.Model):
     @property
     def photo_url(self):
         if self.photo:
-            return f"/static/uploads/{self.photo}"
+            return f"/uploads/{self.photo}"
         if self.sexe == 'F':
             return "/static/img/avatar_female.svg"
         elif self.sexe == 'M':

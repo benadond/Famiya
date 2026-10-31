@@ -183,7 +183,7 @@
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 12px;">
-                        {% if f.statut == 'active' and f.est_annulable %}
+                        {% if f.statut == 'active' and f.est_annulable and peut('validation_fusions') %}
                             <form method="POST" action="{{ url_for('annuler_fusion', id=f.id) }}" onsubmit="return confirm('⚠️ Êtes-vous sûr de vouloir annuler la fusion entre {{ f.keep_nom }} et {{ f.remove_nom }} ? Les deux personnes seront rétablies séparément avec leurs sources et leurs unions.');">
                                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <button type="submit" class="btn-undo">

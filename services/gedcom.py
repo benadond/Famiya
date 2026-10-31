@@ -9,6 +9,7 @@ from extensions import db
 from models import Personne, Source, Union, User
 from services.arbre import creer_arbre_par_defaut, get_or_create_union
 from services.permissions import (
+    arbre_courant,
     arbre_id_pour_user_id,
     arbre_pour_utilisateur,
     is_personne_contemporaine,
@@ -113,16 +114,21 @@ def format_gedcom_note(level, text):
     return res
 
 
-def parse_and_import_gedcom(filepath, user_id=None):
+def parse_and_import_gedcom(filepath, user_id=None, arbre_id=None):
     """Analyse un fichier GEDCOM (.ged) avec python-gedcom
     et importe personnes, filiations, unions et sources dans SQLite pour un utilisateur."""
+    is_auth = bool(getattr(current_user, 'is_authenticated', False))
     if user_id is None:
-        user_id = current_user.id if current_user.is_authenticated else 1
-    arbre = arbre_pour_utilisateur(db.session.get(User, user_id))
-    if arbre is None:
-        arbre = creer_arbre_par_defaut(db.session.get(User, user_id))
-        db.session.flush()
-    arbre_id = arbre.id
+        user_id = current_user.id if is_auth else 1
+    if arbre_id is None:
+        if is_auth and (user_id == current_user.id or user_id is None):
+            arbre = arbre_courant()
+        else:
+            arbre = arbre_pour_utilisateur(db.session.get(User, user_id))
+        if arbre is None:
+            arbre = creer_arbre_par_defaut(db.session.get(User, user_id))
+            db.session.flush()
+        arbre_id = arbre.id
 
     # 1. Lecture du fichier avec python-gedcom
     gedcom_parser = Parser()
@@ -437,10 +443,18 @@ def parse_and_import_gedcom(filepath, user_id=None):
     return nb_personnes, nb_filiations, nb_unions, nb_sources
 
 
-def generate_gedcom_content(user_id=None, masquer_vivants=False):
+def generate_gedcom_content(user_id=None, masquer_vivants=False, arbre_id=None):
     """Génère une chaîne au format GEDCOM 5.5.1 contenant l'ensemble des données d'un utilisateur."""
+    is_auth = bool(getattr(current_user, 'is_authenticated', False))
+    if arbre_id is None:
+        if is_auth and (user_id is None or user_id == current_user.id):
+            cur = arbre_courant()
+            arbre_id = cur.id if cur else None
+        if arbre_id is None and user_id is not None:
+            arbre_id = arbre_id_pour_user_id(user_id)
+
     if user_id is None:
-        user_id = current_user.id if current_user.is_authenticated else 1
+        user_id = current_user.id if is_auth else 1
 
     lines = []
     lines.append("0 HEAD")
@@ -453,8 +467,6 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False):
     lines.append("1 CHAR UTF-8")
     lines.append("0 @U1@ SUBM")
     lines.append("1 NAME Famiya")
-
-    arbre_id = arbre_id_pour_user_id(user_id)
     personnes = Personne.query.filter_by(arbre_id=arbre_id).order_by(Personne.id).all()
     unions = Union.query.filter_by(arbre_id=arbre_id).order_by(Union.id).all()
     sources = Source.query.filter_by(arbre_id=arbre_id).order_by(Source.id).all()

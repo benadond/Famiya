@@ -647,9 +647,13 @@
                         <button type="button" class="btn btn-secondary" id="btn-fullscreen-toolbar" onclick="toggleNativeFullscreenTree()" style="padding: 4px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 5px;" title="Vrai plein écran navigateur (F11)">
                             <span id="fullscreen-toolbar-icon">⛶</span> <span id="fullscreen-toolbar-text">Plein écran (F11)</span>
                         </button>
+                        {% if peut('ajout') %}
                         <a href="{{ url_for('ajouter_personne') }}" class="btn btn-primary" style="padding: 4px 10px; font-size: 0.8rem;">+ Ajouter</a>
                         <a href="{{ url_for('importer_gedcom') }}" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.8rem;">📥 Importer</a>
+                        {% endif %}
+                        {% if peut('lecture') %}
                         <button type="button" class="btn btn-secondary" onclick="openExportModal()" style="padding: 4px 10px; font-size: 0.8rem; display: inline-flex; align-items: center; gap: 4px;">📤 Exporter</button>
+                        {% endif %}
                     </div>
                 </div>
 
