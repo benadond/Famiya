@@ -182,7 +182,7 @@ class TestDroitsArbre(unittest.TestCase):
         self.assertEqual(res_lecteur.status_code, 403, "Le lecteur ne doit pas pouvoir ajouter une source")
 
     def test_matrice_fusionner_doublons(self):
-        # proprietaire, validateur -> OK (GET/POST 200/302) ; contributeur, lecteur -> 403
+        # proprietaire, validateur -> 200 ; contributeur, lecteur -> 403
         for u in [self.u_contributeur, self.u_lecteur]:
             c = self.client_sur_arbre(u, self.arbre_partage.id)
             res = c.get(f'/doublon/fusionner?p1_id={self.p1.id}&p2_id={self.p2.id}')
@@ -191,7 +191,7 @@ class TestDroitsArbre(unittest.TestCase):
         for u in [self.owner, self.u_validateur]:
             c = self.client_sur_arbre(u, self.arbre_partage.id)
             res = c.get(f'/doublon/fusionner?p1_id={self.p1.id}&p2_id={self.p2.id}')
-            self.assertIn(res.status_code, [200, 302], f"{u.nom_affichage} doit pouvoir accéder au formulaire de fusion")
+            self.assertEqual(res.status_code, 200, f"{u.nom_affichage} doit pouvoir accéder au formulaire de fusion")
 
     def test_matrice_exporter_gedcom(self):
         # tous les membres ont 'lecture' -> 200
@@ -201,13 +201,13 @@ class TestDroitsArbre(unittest.TestCase):
             self.assertEqual(res.status_code, 200, f"Erreur export pour {u.nom_affichage}")
 
     def test_matrice_gestion_membres(self):
-        # proprietaire -> 200 ; validateur, contributeur, lecteur -> 403 ou 404
+        # proprietaire -> 200 ; validateur, contributeur, lecteur -> 403
         c_owner = self.client_sur_arbre(self.owner, self.arbre_partage.id)
         self.assertEqual(c_owner.get('/arbre/membres').status_code, 200)
 
         for u in [self.u_validateur, self.u_contributeur, self.u_lecteur]:
             c = self.client_sur_arbre(u, self.arbre_partage.id)
-            self.assertIn(c.get('/arbre/membres').status_code, [403, 404], f"{u.nom_affichage} ne doit pas gérer les membres")
+            self.assertEqual(c.get('/arbre/membres').status_code, 403, f"{u.nom_affichage} ne doit pas gérer les membres")
 
     # 2. Non-membre -> 404 sur ressources d'un autre arbre
     def test_non_membre_ressource_autre_arbre_404(self):
@@ -279,22 +279,27 @@ class TestDroitsArbre(unittest.TestCase):
         from flask import g
         g.pop('_login_user', None)
         c_anon = app.test_client()
-        routes_publiques_autorisees = {
-            '/',
-            '/accueil',
-            '/connexion',
-            '/inscription',
-            '/mot-de-passe-oublie',
-            '/recherche',
-            '/arbre/public',
-            '/favicon.ico',
+        routes_publiques_attendues = {
+            '/': 200,
+            '/accueil': 200,
+            '/connexion': 200,
+            '/inscription': 200,
+            '/mot-de-passe-oublie': 200,
+            '/recherche': 200,
+            '/favicon.ico': 200,
+            '/arbre/public': 302,  # Redirection vers /recherche car aucune racine spécifiée sans argument
         }
         for rule in app.url_map.iter_rules():
             # Ne tester que les routes GET sans arguments nécessaires (ou simples)
             if 'GET' in rule.methods and len(rule.arguments) == 0:
                 res = c_anon.get(rule.rule)
-                if rule.rule in routes_publiques_autorisees:
-                    self.assertIn(res.status_code, [200, 302], f"La route publique {rule.rule} devrait répondre 200 ou 302")
+                if rule.rule in routes_publiques_attendues:
+                    expected_status = routes_publiques_attendues[rule.rule]
+                    self.assertEqual(
+                        res.status_code,
+                        expected_status,
+                        f"La route publique {rule.rule} devrait répondre {expected_status}"
+                    )
                 else:
                     self.assertNotEqual(
                         res.status_code, 200,

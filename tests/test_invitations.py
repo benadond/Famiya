@@ -218,14 +218,14 @@ class TestInvitations(unittest.TestCase):
         # Anonyme : redirigé vers la connexion.
         self.assertEqual(app.test_client().get('/arbre/membres').status_code, 302)
 
-    def test_arbre_courant_sans_droit_donne_404(self):
+    def test_arbre_courant_sans_droit_donne_403(self):
         from app import peut
         db.session.query(ArbreMembre).filter_by(arbre_id=self.arbre.id, user_id=self.proprio.id).update({'role': 'lecteur'})
         db.session.commit()
         self.assertFalse(peut(self.proprio, self.arbre, 'gestion_membres'))
         client = self.client_de(self.proprio)
-        self.assertEqual(client.get('/arbre/membres').status_code, 404)
-        self.assertEqual(client.post('/arbre/membres/inviter', data={'role': 'lecteur'}).status_code, 404)
+        self.assertEqual(client.get('/arbre/membres').status_code, 403)
+        self.assertEqual(client.post('/arbre/membres/inviter', data={'role': 'lecteur'}).status_code, 403)
 
     # --- gestion des membres ---
 

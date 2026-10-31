@@ -8,10 +8,12 @@ from models import Arbre, ArbreMembre, Invitation, ROLES_INVITATION
 from services.permissions import arbre_courant, peut, role_dans_arbre
 
 def arbre_gerable():
-    """Arbre courant si l'utilisateur a le droit 'gestion_membres', sinon 404 (n'en révèle rien)."""
+    """Arbre courant si l'utilisateur a le droit 'gestion_membres' (403 si membre sans droit, 404 si non-membre)."""
     arbre = arbre_courant()
-    if not arbre or not peut(current_user, arbre, 'gestion_membres'):
+    if not arbre or not role_dans_arbre(current_user, arbre):
         abort(404)
+    if not peut(current_user, arbre, 'gestion_membres'):
+        abort(403)
     return arbre
 
 
