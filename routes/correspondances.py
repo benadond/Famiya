@@ -108,7 +108,7 @@ def register_routes(app):
             flash("Mise à jour de statut invalide.", "danger")
             return redirect(url_for('correspondances'))
 
-        my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
+        Personne.query.filter_by(id=my_person_id, arbre_id=arbre_courant().id).first_or_404()
 
         record = CorrespondanceStatut.query.filter_by(
             arbre_id=arbre_courant().id,

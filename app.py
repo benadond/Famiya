@@ -1,65 +1,51 @@
 import os
-import uuid
-import re
-import hashlib
-import secrets
-import unicodedata
-import json
-from datetime import datetime, timedelta
-from functools import wraps
-from difflib import SequenceMatcher
-from flask import Flask, render_template, redirect, url_for, flash, request, Response, jsonify, abort, send_from_directory
-from sqlalchemy import text
-from werkzeug.utils import secure_filename
-from werkzeug.security import generate_password_hash, check_password_hash
-from flask_login import login_user, logout_user, login_required, current_user
-from flask_wtf.csrf import generate_csrf
-from forms import PersonneForm, UnionForm, SourceForm, DocumentForm, GedcomImportForm, InscriptionForm, ConnexionForm, ProfilForm
-from extensions import db, login_manager, csrf
+
+from flask import Flask
+
+from extensions import csrf, db, login_manager
+from migrations import appliquer_migrations, migrer_arbres
 from models import (
-    User, Arbre, ArbreMembre, Invitation, Personne, Union, CorrespondanceStatut, ValeurRejetee, Source, Document,
-    FusionHistorique, ROLES_ARBRE, ROLES_INVITATION, DUREE_INVITATION, hash_token_invitation,
+    Arbre, ArbreMembre, Invitation, Personne, ROLES_ARBRE, Source, Union, User,
+    hash_token_invitation,
 )
-from migrations import migrer_arbres, appliquer_migrations
-from services.permissions import (
-    DROITS_PAR_ROLE,
-    arbre_pour_utilisateur,
-    arbre_id_pour_user_id,
-    arbre_courant,
-    role_dans_arbre,
-    peut,
-    extract_year_from_string,
-    is_personne_contemporaine,
-    should_anonymize_person_for_public,
-    admin_required,
+from routes.admin import register_routes as register_admin_routes
+from routes.arbre import (
+    build_family_tree_data, get_person_choices,
+    register_routes as register_arbre_routes,
 )
+from routes.auth import register_routes as register_auth_routes
+from routes.correspondances import (
+    register_routes as register_correspondances_routes,
+)
+from routes.partage import register_routes as register_partage_routes
+from routes.public import register_routes as register_public_routes
 from services.arbre import (
-    creer_arbre_par_defaut,
-    get_or_create_union,
-    cleanup_duplicate_unions,
-    serialize_personne,
-    creer_admin_par_defaut,
+    cleanup_duplicate_unions, creer_admin_par_defaut, creer_arbre_par_defaut,
     creer_demo_par_defaut,
 )
 from services.gedcom import (
-    MONTHS_EN_TO_FR,
-    KEYWORDS_EN_TO_FR,
-    MONTHS_FR_TO_EN,
-    KEYWORDS_FR_TO_EN,
-    convert_gedcom_date_to_french,
-    GEDCOM_MONTHS_ORDER,
-    convert_french_date_to_gedcom,
-    format_gedcom_note,
-    parse_and_import_gedcom,
-    generate_gedcom_content,
+    convert_french_date_to_gedcom, convert_gedcom_date_to_french,
+    generate_gedcom_content, parse_and_import_gedcom,
 )
-from routes.auth import register_routes as register_auth_routes
-from routes.arbre import register_routes as register_arbre_routes
-from routes.correspondances import register_routes as register_correspondances_routes
-from routes.partage import register_routes as register_partage_routes
-from routes.admin import register_routes as register_admin_routes
-from routes.public import register_routes as register_public_routes
-from routes.arbre import get_person_choices, build_family_tree_data
+from services.permissions import (
+    DROITS_PAR_ROLE, arbre_courant, peut, role_dans_arbre,
+)
+from services.scoring import (
+    compare_persons, compare_prenoms, dates_match, normalize_place,
+    normalize_prenom, parse_fuzzy_date, places_match,
+)
+
+__all__ = [
+    'app', 'db', 'User', 'Personne', 'Union', 'Source', 'Arbre', 'ArbreMembre',
+    'Invitation', 'ROLES_ARBRE', 'hash_token_invitation', 'migrer_arbres',
+    'DROITS_PAR_ROLE', 'arbre_courant', 'peut', 'role_dans_arbre',
+    'creer_admin_par_defaut', 'creer_arbre_par_defaut', 'creer_demo_par_defaut',
+    'convert_french_date_to_gedcom', 'convert_gedcom_date_to_french',
+    'generate_gedcom_content', 'parse_and_import_gedcom',
+    'compare_persons', 'compare_prenoms', 'dates_match',
+    'normalize_place', 'normalize_prenom', 'parse_fuzzy_date', 'places_match',
+    'get_person_choices', 'build_family_tree_data',
+]
 
 app = Flask(__name__)
 csrf.init_app(app)
@@ -113,22 +99,6 @@ register_partage_routes(app)
 register_admin_routes(app)
 register_public_routes(app)
 
-
-# --- ROUTES AUTHENTIFICATION ---
-
-# --- MEMBRES ET INVITATIONS ---
-
-# --- ESPACE ADMINISTRATION (RÉSERVÉ AUX ADMINS) ---
-
-# --- MOTEUR DE DÉTECTION DES CORRESPONDANCES ENTRE ARBRES ---
-
-from services.scoring import (
-    strip_accents, normalize_text, text_similarity, MONTHS_FR, parse_fuzzy_date, extract_year, dates_match,
-    normalize_place, places_match, normalize_prenom, compare_prenoms, compare_persons,
-)
-
-
-# --- MOTEUR DE DÉTECTION ET FUSION DES DOUBLONS INTERNES ---
 
 # CLI init-db
 @app.cli.command('init-db')

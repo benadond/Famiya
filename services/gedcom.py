@@ -1,5 +1,4 @@
 import re
-from datetime import datetime
 
 from flask_login import current_user
 from gedcom.element.family import FamilyElement
@@ -124,10 +123,6 @@ def parse_and_import_gedcom(filepath, user_id=None):
         arbre = creer_arbre_par_defaut(db.session.get(User, user_id))
         db.session.flush()
     arbre_id = arbre.id
-
-    from gedcom.parser import Parser
-    from gedcom.element.individual import IndividualElement
-    from gedcom.element.family import FamilyElement
 
     # 1. Lecture du fichier avec python-gedcom
     gedcom_parser = Parser()
