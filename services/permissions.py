@@ -28,7 +28,24 @@ def arbre_id_pour_user_id(user_id):
 
 
 def arbre_courant():
-    return arbre_pour_utilisateur(current_user)
+    if not current_user or not getattr(current_user, 'is_authenticated', False):
+        return None
+    from flask import has_request_context, session
+    if has_request_context():
+        arbre_id = session.get('arbre_id')
+        if arbre_id:
+            try:
+                membre = ArbreMembre.query.filter_by(user_id=current_user.id, arbre_id=arbre_id).first()
+                if membre and membre.arbre:
+                    return membre.arbre
+            except Exception:
+                pass
+            session.pop('arbre_id', None)
+    arbre = arbre_pour_utilisateur(current_user)
+    if not arbre:
+        from services.arbre import creer_arbre_par_defaut
+        arbre = creer_arbre_par_defaut(current_user)
+    return arbre
 
 
 def role_dans_arbre(user, arbre):

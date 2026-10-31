@@ -21,10 +21,6 @@
 
         <h1 style="color: #ffffff; font-size: 1.8rem; font-weight: 800; margin: 0 0 1rem 0;">🤝 Mes arbres partagés</h1>
 
-        <div class="flash-message flash-warning" style="margin-bottom: 1.5rem;">
-            L'accès aux arbres partagés arrive bientôt : pour l'instant, vous voyez seulement la liste des arbres que vous avez rejoints.
-        </div>
-
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% for category, message in messages %}
                 <div class="flash-message flash-{{ category }}" style="margin-bottom: 1rem;">{{ message }}</div>
@@ -38,10 +34,22 @@
                         <strong>{{ m.arbre.nom }}</strong>
                         <div class="discret">Propriétaire : {{ m.arbre.proprietaire.nom_affichage }} · mon rôle : {{ m.role }}</div>
                     </div>
-                    <form method="POST" action="{{ url_for('quitter_arbre', arbre_id=m.arbre_id) }}" onsubmit="return confirm('Quitter cet arbre ?');">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <button type="submit" class="btn btn-secondary" style="color: #f87171;">Quitter cet arbre</button>
-                    </form>
+                    <div style="display: flex; gap: 0.5rem; align-items: center;">
+                        {% if arbre_courant and arbre_courant.id == m.arbre_id %}
+                            <span class="badge" style="background: rgba(56, 189, 248, 0.2); color: #38bdf8; padding: 0.35rem 0.65rem; border-radius: 6px; font-size: 0.85rem; font-weight: 600;">Arbre actif</span>
+                        {% else %}
+                            <form method="POST" action="{{ url_for('selectionner_arbre') }}" style="display: inline; margin: 0;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="arbre_id" value="{{ m.arbre_id }}">
+                                <input type="hidden" name="next" value="{{ url_for('arbre_vue') }}">
+                                <button type="submit" class="btn btn-primary" style="padding: 0.35rem 0.75rem; font-size: 0.85rem;">Ouvrir</button>
+                            </form>
+                        {% endif %}
+                        <form method="POST" action="{{ url_for('quitter_arbre', arbre_id=m.arbre_id) }}" onsubmit="return confirm('Quitter cet arbre ?');" style="display: inline; margin: 0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="btn btn-secondary" style="color: #f87171; padding: 0.35rem 0.75rem; font-size: 0.85rem;">Quitter cet arbre</button>
+                        </form>
+                    </div>
                 </div>
             {% else %}
                 <p class="discret" style="margin: 0;">Vous n'avez rejoint aucun arbre partagé.</p>

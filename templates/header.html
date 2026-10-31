@@ -313,12 +313,26 @@
     <!-- Desktop Navigation Bar -->
     <nav class="desktop-nav">
         <a href="{{ url_for('home') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">Accueil</a>
-        
+
         {% if current_user.is_authenticated %}
+            <!-- Sélecteur d'arbre desktop -->
+            {% if mes_arbres_membres %}
+                <form method="POST" action="{{ url_for('selectionner_arbre') }}" style="display: inline-flex; align-items: center; margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="arbre_id" onchange="this.form.submit()" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.75rem; font-weight: 600; cursor: pointer; max-width: 250px; text-overflow: ellipsis; background-color: var(--card-bg, #111726); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" aria-label="Sélecteur d'arbre">
+                        {% for m in mes_arbres_membres %}
+                            <option value="{{ m.arbre_id }}" {% if arbre_courant and arbre_courant.id == m.arbre_id %}selected{% endif %}>
+                                🌳 {{ m.arbre.nom }} ({{ m.role }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </form>
+            {% endif %}
+
             <!-- Menu déroulant Mon arbre -->
             <div class="famiya-dropdown">
                 <button type="button" class="btn btn-secondary famiya-dropdown-trigger" onclick="toggleFamiyaDropdown(event)">
-                    🌳 Mon arbre <span style="font-size: 0.75rem; color: var(--text-secondary, #94a3b8);">▾</span>
+                    🌳 {{ arbre_courant.nom if arbre_courant else 'Mon arbre' }} <span style="font-size: 0.75rem; color: var(--text-secondary, #94a3b8);">▾</span>
                 </button>
                 <div class="famiya-dropdown-menu">
                     <a href="{{ url_for('arbre_vue') }}" class="famiya-dropdown-item">🌳 Voir l'arbre</a>
@@ -337,7 +351,7 @@
             </div>
 
             <a href="{{ url_for('recherche_publique') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">🔍 Rechercher</a>
-            
+
             {% if current_user.is_admin %}
                 <a href="{{ url_for('admin_dashboard') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem; border-color: rgba(192, 132, 252, 0.4); color: #c084fc;">Espace Admin</a>
             {% endif %}
@@ -347,6 +361,22 @@
             <a href="{{ url_for('inscription') }}" class="btn btn-secondary" style="font-size: 0.85rem; padding: 0.45rem 0.95rem;">S'inscrire</a>
         {% endif %}
     </nav>
+
+    {% if current_user.is_authenticated and arbre_courant and role_arbre_courant != 'proprietaire' %}
+        <div class="bandeau-arbre-partage" style="margin-top: 1rem; padding: 0.5rem 1rem; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25); border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: 0.85rem; color: #e0f2fe;">
+            <div>
+                🤝 <strong>Arbre partagé :</strong> {{ arbre_courant.nom }}
+                <span style="opacity: 0.8; margin-left: 0.35rem;">(votre rôle : <strong>{{ role_arbre_courant }}</strong> · propriétaire : {{ arbre_courant.proprietaire.nom_affichage }})</span>
+            </div>
+            {% if arbre_proprietaire_id %}
+                <form method="POST" action="{{ url_for('selectionner_arbre') }}" style="margin: 0; display: inline;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="arbre_id" value="{{ arbre_proprietaire_id }}">
+                    <button type="submit" class="btn btn-secondary" style="padding: 0.25rem 0.6rem; font-size: 0.78rem;">Revenir à mon arbre</button>
+                </form>
+            {% endif %}
+        </div>
+    {% endif %}
 </header>
 
 <!-- Mobile Navigation Overlay -->
@@ -363,6 +393,20 @@
         <a href="{{ url_for('home') }}" class="mobile-nav-link">🏠 Accueil</a>
 
         {% if current_user.is_authenticated %}
+            {% if mes_arbres_membres %}
+                <div class="mobile-nav-separator"></div>
+                <div class="mobile-nav-section-label">Arbre actif</div>
+                <form method="POST" action="{{ url_for('selectionner_arbre') }}" style="padding: 0 0.85rem 0.5rem; margin: 0;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <select name="arbre_id" onchange="this.form.submit()" class="btn btn-secondary" style="width: 100%; text-align: left; padding: 0.55rem 0.75rem; font-size: 0.85rem; font-weight: 600; background-color: var(--card-bg, #111726); color: #38bdf8; border-color: rgba(56, 189, 248, 0.4);" aria-label="Sélecteur d'arbre mobile">
+                        {% for m in mes_arbres_membres %}
+                            <option value="{{ m.arbre_id }}" {% if arbre_courant and arbre_courant.id == m.arbre_id %}selected{% endif %}>
+                                🌳 {{ m.arbre.nom }} ({{ m.role }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </form>
+            {% endif %}
             <div class="mobile-nav-separator"></div>
             <div class="mobile-nav-section-label">Mon arbre</div>
             <a href="{{ url_for('arbre_vue') }}" class="mobile-nav-link">🌳 Voir l'arbre</a>

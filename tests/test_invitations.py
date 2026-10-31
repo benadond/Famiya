@@ -258,7 +258,8 @@ class TestInvitations(unittest.TestCase):
         client.post(f'/invitation/{token}')
         page = client.get('/arbres-partages').get_data(as_text=True)
         self.assertIn(self.arbre.nom, page)
-        self.assertIn('arrive bientôt', page)
+        self.assertIn('Ouvrir', page)
+        self.assertNotIn('arrive bientôt', page)
         self.assertEqual(client.post(f'/arbres-partages/{self.arbre.id}/quitter').status_code, 302)
         self.assertIsNone(role_dans_arbre(invitee, self.arbre))
 
@@ -271,7 +272,8 @@ class TestInvitations(unittest.TestCase):
 
     def test_toutes_les_nouvelles_routes_exigent_la_connexion(self):
         endpoints = ('membres_arbre', 'inviter_membre', 'revoquer_invitation', 'changer_role_membre',
-                     'retirer_membre', 'accepter_invitation', 'arbres_partages', 'quitter_arbre')
+                     'retirer_membre', 'accepter_invitation', 'arbres_partages', 'quitter_arbre',
+                     'selectionner_arbre')
         self.assertFalse(app.config.get('LOGIN_DISABLED', False))
         args = {'invitation_id': 1, 'membre_id': 1, 'arbre_id': 1, 'token': 'x'}
         for regle in app.url_map.iter_rules():

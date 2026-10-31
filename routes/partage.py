@@ -1,10 +1,10 @@
 from datetime import datetime
 
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
 
 from extensions import db
-from models import ArbreMembre, Invitation, ROLES_INVITATION
+from models import Arbre, ArbreMembre, Invitation, ROLES_INVITATION
 from services.permissions import arbre_courant, peut, role_dans_arbre
 
 def arbre_gerable():
@@ -31,10 +31,42 @@ def membre_modifiable(arbre, membre_id):
 
 def register_routes(app):
     @app.context_processor
-    def injecter_droit_membres():
+    def injecter_contexte_arbre():
         if not current_user.is_authenticated:
-            return {'peut_gerer_membres': False}
-        return {'peut_gerer_membres': peut(current_user, arbre_courant(), 'gestion_membres')}
+            return {
+                'arbre_courant': None,
+                'role_arbre_courant': None,
+                'mes_arbres_membres': [],
+                'arbre_proprietaire_id': None,
+                'peut_gerer_membres': False,
+                'peut': lambda *args: False,
+            }
+        cur_arbre = arbre_courant()
+        role_actuel = role_dans_arbre(current_user, cur_arbre) if cur_arbre else None
+        membres = (
+            ArbreMembre.query.filter_by(user_id=current_user.id)
+            .join(Arbre, ArbreMembre.arbre_id == Arbre.id)
+            .order_by(
+                db.case((ArbreMembre.role == 'proprietaire', 0), else_=1),
+                Arbre.nom
+            )
+            .all()
+        )
+        arbre_proprio = next((m.arbre for m in membres if m.role == 'proprietaire'), None)
+
+        def peut_helper(action_or_user, arbre=None, action=None):
+            if arbre is None and action is None:
+                return peut(current_user, cur_arbre, action_or_user)
+            return peut(action_or_user, arbre, action)
+
+        return {
+            'arbre_courant': cur_arbre,
+            'role_arbre_courant': role_actuel,
+            'mes_arbres_membres': membres,
+            'arbre_proprietaire_id': arbre_proprio.id if arbre_proprio else (cur_arbre.id if cur_arbre else None),
+            'peut_gerer_membres': peut(current_user, cur_arbre, 'gestion_membres'),
+            'peut': peut_helper,
+        }
 
     @app.route('/arbre/membres')
     @login_required
@@ -123,6 +155,27 @@ def register_routes(app):
                    .order_by(ArbreMembre.created_at).all())
         return render_template('arbres_partages.html', membres=membres)
 
+    @app.route('/arbre/selectionner', methods=['POST'])
+    @login_required
+    def selectionner_arbre():
+        arbre_id = request.form.get('arbre_id', type=int)
+        if not arbre_id:
+            abort(404)
+        membre = ArbreMembre.query.filter_by(user_id=current_user.id, arbre_id=arbre_id).first()
+        if not membre or not membre.arbre:
+            abort(404)
+        session['arbre_id'] = arbre_id
+        flash(f"Arbre actif : {membre.arbre.nom}", "info")
+        next_page = request.form.get('next') or request.args.get('next') or ''
+        if not next_page and request.referrer:
+            from urllib.parse import urlparse
+            ref = urlparse(request.referrer)
+            if ref.netloc == request.host or not ref.netloc:
+                next_page = ref.path + (('?' + ref.query) if ref.query else '')
+        if next_page.startswith('/') and not next_page.startswith(('//', '/\\')):
+            return redirect(next_page)
+        return redirect(url_for('arbre_vue'))
+
     @app.route('/arbres-partages/<int:arbre_id>/quitter', methods=['POST'])
     @login_required
     def quitter_arbre(arbre_id):
@@ -131,5 +184,7 @@ def register_routes(app):
             abort(403)
         db.session.delete(membre)
         db.session.commit()
+        if session.get('arbre_id') == arbre_id:
+            session.pop('arbre_id', None)
         flash("Vous avez quitté cet arbre.", "success")
         return redirect(url_for('arbres_partages'))
