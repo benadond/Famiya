@@ -147,11 +147,21 @@ class TestTranscription(unittest.TestCase):
         }
 
         self.login(self.u)
-        res = self.client.post(f'/document/{self.doc.id}/transcrire-ia')
+        # Test avec mode rapide et injection de repères généalogiques
+        res = self.client.post(
+            f'/document/{self.doc.id}/transcrire-ia',
+            json={'mode': 'rapide'}
+        )
         self.assertEqual(res.status_code, 200)
         json_data = res.get_json()
         self.assertTrue(json_data['success'])
         self.assertIn("Antoine Moreau", json_data['transcription'])
+
+        # Vérifier que les arguments passés à transcrire_acte_image contiennent les repères
+        _, kwargs = mock_transcrire.call_args
+        self.assertEqual(kwargs.get('mode'), 'rapide')
+        self.assertIn("Antoine", kwargs.get('contexte', ''))
+        self.assertIn("Moreau", kwargs.get('contexte', ''))
 
         db.session.refresh(self.doc)
         self.assertEqual(self.doc.transcription, json_data['transcription'])
@@ -202,3 +212,134 @@ class TestTranscription(unittest.TestCase):
         self.assertEqual(res2.status_code, 200)
         db.session.refresh(self.source)
         self.assertEqual(self.source.personne_id, 0)
+
+    def test_creer_et_rattacher_nouvelle_personne(self):
+        self.login(self.u)
+        res = self.client.post(f'/document/{self.doc.id}/rattacher', data={
+            'action': 'creer',
+            'nom': 'Weill',
+            'prenom': 'Barbe',
+            'sexe': 'F',
+            'date_naissance': '05/03/1847',
+            'lieu_naissance': 'Wattwiller'
+        }, follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+        db.session.refresh(self.source)
+        self.assertNotEqual(self.source.personne_id, 0)
+        p = db.session.get(Personne, self.source.personne_id)
+        self.assertIsNotNone(p)
+        self.assertEqual(p.nom, 'Weill')
+        self.assertEqual(p.prenom, 'Barbe')
+        self.assertEqual(p.sexe, 'F')
+        self.assertEqual(p.date_naissance, '05/03/1847')
+        self.assertEqual(p.lieu_naissance, 'Wattwiller')
+        self.assertEqual(p.arbre_id, self.arbre.id)
+
+    def test_supprimer_document_avec_redirection_next(self):
+        self.login(self.u)
+        res = self.client.post(
+            f'/document/{self.doc.id}/supprimer',
+            data={'next': '/transcription'},
+            follow_redirects=True
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Acte supprim\xc3\xa9 avec succ\xc3\xa8s", res.data)
+        doc = db.session.get(Document, self.doc.id)
+        self.assertIsNone(doc)
+
+    def test_supprimer_document_autonome_nettoie_source(self):
+        # Créer un document autonome (personne_id = 0)
+        source_auto = Source(
+            user_id=self.u.id,
+            arbre_id=self.arbre.id,
+            personne_id=0,
+            titre="Acte autonome test",
+            type_source="acte"
+        )
+        db.session.add(source_auto)
+        db.session.flush()
+
+        doc_auto = Document(
+            user_id=self.u.id,
+            arbre_id=self.arbre.id,
+            source_id=source_auto.id,
+            nom_fichier="doc_auto_test.jpg",
+            nom_original="acte_auto.jpg",
+            mimetype="image/jpeg",
+            date_upload="01/11/2026 à 10:00"
+        )
+        db.session.add(doc_auto)
+        db.session.commit()
+
+        self.login(self.u)
+        res = self.client.post(f'/document/{doc_auto.id}/supprimer', follow_redirects=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"Atelier de transcription", res.data)
+        self.assertIsNone(db.session.get(Document, doc_auto.id))
+        self.assertIsNone(db.session.get(Source, source_auto.id))
+
+    def test_supprimer_document_interdit_pour_lecteur(self):
+        self.login(self.lecteur)
+        with self.client.session_transaction() as sess:
+            sess['arbre_id'] = self.arbre.id
+
+        res = self.client.post(f'/document/{self.doc.id}/supprimer')
+        self.assertEqual(res.status_code, 403)
+        self.assertIsNotNone(db.session.get(Document, self.doc.id))
+
+    def test_prompt_paleographie_multilingue(self):
+        from services.transcription import PALEOGRAPHIE_SYSTEM_PROMPT
+        self.assertIn("Kurrentschrift", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Latin", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Alsace", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Grec", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Solitréo", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Thessalonique", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Saragoussi", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("Traduction fidèle en français", PALEOGRAPHIE_SYSTEM_PROMPT)
+        self.assertIn("signatures", PALEOGRAPHIE_SYSTEM_PROMPT)
+
+    def test_transcrire_sans_cle_api(self):
+        with patch.dict(os.environ, {'GEMINI_API_KEY': '', 'ANTHROPIC_API_KEY': ''}, clear=True):
+            res = transcrire_acte_image(self.test_filepath)
+            self.assertFalse(res['success'])
+            self.assertIn("non configuré", res['error'])
+
+    def test_transcrire_fichier_inexistant(self):
+        with patch.dict(os.environ, {'GEMINI_API_KEY': 'dummy_key'}):
+            res = transcrire_acte_image('/tmp/fichier_qui_nexiste_pas_12345.jpg')
+            self.assertFalse(res['success'])
+            self.assertIn("Fichier introuvable", res['error'])
+
+    def test_transcrire_format_invalide(self):
+        with patch.dict(os.environ, {'GEMINI_API_KEY': 'dummy_key'}):
+            res = transcrire_acte_image(self.test_filepath, mimetype='text/plain')
+            self.assertFalse(res['success'])
+            self.assertIn("Format non pris en charge", res['error'])
+
+    @patch('services.transcription.urllib.request.urlopen')
+    def test_transcrire_gemini_mode_approfondi_modele_pro(self, mock_urlopen):
+        import io
+        fake_response = io.BytesIO(b'{"candidates": [{"content": {"parts": [{"text": "Transcription test"}]}}]}')
+        mock_urlopen.return_value.__enter__.return_value = fake_response
+
+        with patch.dict(os.environ, {'GEMINI_API_KEY': 'dummy_gemini', 'ANTHROPIC_API_KEY': ''}):
+            res = transcrire_acte_image(self.test_filepath, mode='approfondi')
+            self.assertTrue(res['success'])
+            self.assertEqual(res['transcription'], "Transcription test")
+            req = mock_urlopen.call_args[0][0]
+            self.assertIn("gemini-2.5-pro", req.full_url)
+
+    @patch('services.transcription.urllib.request.urlopen')
+    def test_transcrire_anthropic_si_cle_presente(self, mock_urlopen):
+        import io
+        fake_response = io.BytesIO(b'{"content": [{"type": "text", "text": "Transcription Claude test"}]}')
+        mock_urlopen.return_value.__enter__.return_value = fake_response
+
+        with patch.dict(os.environ, {'ANTHROPIC_API_KEY': 'sk-ant-test', 'GEMINI_API_KEY': 'dummy_gemini'}):
+            res = transcrire_acte_image(self.test_filepath)
+            self.assertTrue(res['success'])
+            self.assertEqual(res['transcription'], "Transcription Claude test")
+            req = mock_urlopen.call_args[0][0]
+            self.assertIn("api.anthropic.com", req.full_url)
+

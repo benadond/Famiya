@@ -451,75 +451,95 @@
                             {{ doc.nom_original }} • Ajouté le {{ doc.date_upload }}
                         </div>
 
-                        {% if peut_modifier and toutes_personnes %}
-                        <form method="POST" action="{{ url_for('rattacher_document', doc_id=doc.id) }}" style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.6rem; flex-wrap: wrap;">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                            <input type="hidden" name="personne_id" id="rattacherPersonneId" value="{{ personne.id if personne else '0' }}">
+                        {% if peut_modifier %}
+                        <div style="display: flex; gap: 0.5rem; align-items: center; margin-top: 0.6rem; flex-wrap: wrap;">
+                            <form method="POST" action="{{ url_for('rattacher_document', doc_id=doc.id) }}" style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="personne_id" id="rattacherPersonneId" value="{{ personne.id if personne else '0' }}">
 
-                            <div class="custom-select-wrap" id="rattacherCombobox">
-                                <button type="button" class="custom-select-trigger" id="customSelectTrigger">
-                                    <span class="custom-select-label" id="customSelectLabel">
-                                        {% if personne %}👤 {{ personne.nom }} {{ personne.prenom }}{% else %}📜 Non rattaché (acte libre){% endif %}
-                                    </span>
-                                    <span class="custom-select-arrow">▾</span>
-                                </button>
+                                <div class="custom-select-wrap" id="rattacherCombobox">
+                                    <button type="button" class="custom-select-trigger" id="customSelectTrigger">
+                                        <span class="custom-select-label" id="customSelectLabel">
+                                            {% if personne %}👤 {{ personne.nom }} {{ personne.prenom }}{% else %}📜 Non rattaché (acte libre){% endif %}
+                                        </span>
+                                        <span class="custom-select-arrow">▾</span>
+                                    </button>
 
-                                <div class="custom-select-menu" id="customSelectMenu">
-                                    <div class="custom-select-search-wrap">
-                                        <span class="custom-search-icon">🔍</span>
-                                        <input
-                                            type="text"
-                                            id="customSelectSearch"
-                                            class="custom-select-search"
-                                            placeholder="Rechercher par nom, prénom, date..."
-                                            autocomplete="off"
-                                        >
-                                    </div>
-
-                                    <div class="custom-select-options" id="customSelectOptions">
-                                        <div class="custom-option-item {% if not personne %}selected{% endif %}" data-id="0" data-label="📜 Non rattaché (acte libre)" data-search="acte autonome non rattache libre 0">
-                                            <span>📜 Non rattaché (acte libre)</span>
-                                            <span class="option-meta">Autonome</span>
+                                    <div class="custom-select-menu" id="customSelectMenu">
+                                        <div class="custom-select-search-wrap">
+                                            <span class="custom-search-icon">🔍</span>
+                                            <input
+                                                type="text"
+                                                id="customSelectSearch"
+                                                class="custom-select-search"
+                                                placeholder="Rechercher par nom, prénom, date..."
+                                                autocomplete="off"
+                                            >
                                         </div>
-                                        {% for p in toutes_personnes %}
-                                            {% set dates_str = '' %}
-                                            {% if p.date_naissance and p.date_deces %}
-                                                {% set dates_str = p.date_naissance ~ ' – ' ~ p.date_deces %}
-                                            {% elif p.date_naissance %}
-                                                {% set dates_str = '° ' ~ p.date_naissance %}
-                                            {% elif p.date_deces %}
-                                                {% set dates_str = '† ' ~ p.date_deces %}
-                                            {% endif %}
-                                            <div class="custom-option-item {% if personne and personne.id == p.id %}selected{% endif %}"
-                                                 data-id="{{ p.id }}"
-                                                 data-label="👤 {{ p.nom }} {{ p.prenom }}"
-                                                 data-search="{{ p.nom|lower }} {{ p.prenom|lower }} {{ dates_str|lower }} id:{{ p.id }}">
-                                                <span>👤 <strong>{{ p.nom }}</strong> {{ p.prenom }}</span>
-                                                {% if dates_str %}
-                                                    <span class="option-meta">{{ dates_str }}</span>
-                                                {% else %}
-                                                    <span class="option-meta">ID: {{ p.id }}</span>
-                                                {% endif %}
+
+                                        <div class="custom-select-options" id="customSelectOptions">
+                                            <div class="custom-option-item {% if not personne %}selected{% endif %}" data-id="0" data-label="📜 Non rattaché (acte libre)" data-search="acte autonome non rattache libre 0">
+                                                <span>📜 Non rattaché (acte libre)</span>
+                                                <span class="option-meta">Autonome</span>
                                             </div>
-                                        {% endfor %}
-                                        <div class="custom-options-empty" id="customOptionsEmpty" style="display: none;">
-                                            Aucune personne trouvée
+                                            {% for p in toutes_personnes %}
+                                                {% set dates_str = '' %}
+                                                {% if p.date_naissance and p.date_deces %}
+                                                    {% set dates_str = p.date_naissance ~ ' – ' ~ p.date_deces %}
+                                                {% elif p.date_naissance %}
+                                                    {% set dates_str = '° ' ~ p.date_naissance %}
+                                                {% elif p.date_deces %}
+                                                    {% set dates_str = '† ' ~ p.date_deces %}
+                                                {% endif %}
+                                                <div class="custom-option-item {% if personne and personne.id == p.id %}selected{% endif %}"
+                                                     data-id="{{ p.id }}"
+                                                     data-label="👤 {{ p.nom }} {{ p.prenom }}"
+                                                     data-search="{{ p.nom|lower }} {{ p.prenom|lower }} {{ dates_str|lower }} id:{{ p.id }}">
+                                                    <span>👤 <strong>{{ p.nom }}</strong> {{ p.prenom }}</span>
+                                                    {% if dates_str %}
+                                                        <span class="option-meta">{{ dates_str }}</span>
+                                                    {% else %}
+                                                        <span class="option-meta">ID: {{ p.id }}</span>
+                                                    {% endif %}
+                                                </div>
+                                            {% endfor %}
+                                            <div class="custom-options-empty" id="customOptionsEmpty" style="display: none;">
+                                                Aucune personne trouvée
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
 
-                            <button type="submit" class="btn btn-secondary" style="font-size: 0.82rem; padding: 0.42rem 0.9rem; border-color: rgba(56, 189, 248, 0.4); color: #38bdf8; font-weight: 600; white-space: nowrap;">
-                                {% if personne %}Changer d'individu{% else %}🔗 Associer à cet individu{% endif %}
+                                {% if toutes_personnes or personne %}
+                                <button type="submit" class="btn btn-secondary" style="font-size: 0.82rem; padding: 0.42rem 0.9rem; border-color: rgba(56, 189, 248, 0.4); color: #38bdf8; font-weight: 600; white-space: nowrap;">
+                                    {% if personne %}Changer d'individu{% else %}🔗 Associer à cet individu{% endif %}
+                                </button>
+                                {% endif %}
+                            </form>
+
+                            <button type="button" class="btn btn-secondary" onclick="ouvrirModalNouvellePersonne()" style="font-size: 0.82rem; padding: 0.42rem 0.9rem; border-color: rgba(74, 222, 128, 0.4); color: #4ade80; font-weight: 600; white-space: nowrap; display: inline-flex; align-items: center; gap: 4px;" title="Créer une nouvelle personne dans l'arbre et y rattacher cet acte">
+                                <span>➕</span> Créer une fiche personne
+                            </button>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 0.5rem;">
+                        {% if doc.transcription %}
+                            <span class="badge" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3);">✓ Transcrit</span>
+                        {% else %}
+                            <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.3);">En attente de transcription</span>
+                        {% endif %}
+
+                        {% if peut_supprimer %}
+                        <form method="POST" action="{{ url_for('supprimer_document', doc_id=doc.id) }}" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cet acte et sa transcription ? Cette action est irréversible.');" style="margin: 0;">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="next" value="{{ url_for('atelier_transcription') }}">
+                            <button type="submit" class="btn btn-danger" style="font-size: 0.78rem; padding: 0.35rem 0.7rem; display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; border-radius: 6px;" title="Supprimer définitivement cet acte">
+                                <span>🗑️</span> Supprimer l'acte
                             </button>
                         </form>
                         {% endif %}
                     </div>
-                    {% if doc.transcription %}
-                        <span class="badge" style="background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.3);">✓ Transcrit</span>
-                    {% else %}
-                        <span class="badge" style="background: rgba(234, 179, 8, 0.15); color: #fde047; border: 1px solid rgba(234, 179, 8, 0.3);">En attente de transcription</span>
-                    {% endif %}
                 </div>
 
                 <!-- Barre d'action IA -->
@@ -528,13 +548,20 @@
                     <div>
                         <strong style="color: #f8fafc; font-size: 0.95rem; display: block;">✨ Déchiffrage paléographique IA</strong>
                         <span style="font-size: 0.8rem; color: #94a3b8;">
-                            Transcription mot à mot, abréviations, conversion de calendrier & extraction des individus
+                            Multilingue (Français, Grec/Solitréo, Allemand/Kurrentschrift, Latin, Italien...), transcription mot à mot, traduction & extraction
                         </span>
                     </div>
-                    <button type="button" class="btn-ai" id="btnLancerIA" onclick="lancerTranscriptionIA()">
-                        <span id="aiBtnSpinner" class="spinner" style="display: none;"></span>
-                        <span id="aiBtnText">✨ Déchiffrer par IA</span>
-                    </button>
+                    <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+                        <select id="aiModeSelect" style="background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35); color: #f1f5f9; padding: 0.52rem 0.75rem; border-radius: 8px; font-size: 0.83rem; cursor: pointer; outline: none;">
+                            <option value="equilibre" selected>⚡ Standard optimisé (Rapide & précis)</option>
+                            <option value="rapide">🚀 Express (Instantané • Actes lisibles XIXe-XXe)</option>
+                            <option value="approfondi">🔍 Approfondi (Cursives difficiles, Kurrentschrift, Latin, Grec/Solitréo, XVIIe/XVIIIe)</option>
+                        </select>
+                        <button type="button" class="btn-ai" id="btnLancerIA" onclick="lancerTranscriptionIA()">
+                            <span id="aiBtnSpinner" class="spinner" style="display: none;"></span>
+                            <span id="aiBtnText">✨ Déchiffrer par IA</span>
+                        </button>
+                    </div>
                 </div>
                 <div id="aiStatusMsg" class="status-msg"></div>
                 {% endif %}
@@ -668,12 +695,23 @@
 
             if (!btn) return;
 
+            const modeSelect = document.getElementById('aiModeSelect');
+            const mode = modeSelect ? modeSelect.value : 'equilibre';
+
             btn.disabled = true;
+            if (modeSelect) modeSelect.disabled = true;
             spinner.style.display = 'inline-block';
-            btnText.textContent = "Déchiffrage en cours...";
+            btnText.textContent = "Déchiffrage...";
             statusMsg.style.display = 'block';
             statusMsg.style.color = '#38bdf8';
-            statusMsg.textContent = "⏳ Analyse paléographique en cours par l'IA (lecture de l'écriture cursive, conversion calendrier, extraction)...";
+
+            if (mode === 'rapide') {
+                statusMsg.textContent = "⚡ Déchiffrage express en cours...";
+            } else if (mode === 'approfondi') {
+                statusMsg.textContent = "🔍 Déchiffrage approfondi en cours (analyse minutieuse des graphies anciennes)...";
+            } else {
+                statusMsg.textContent = "⏳ Déchiffrage paléographique optimisé en cours...";
+            }
 
             try {
                 const response = await fetch("{{ url_for('transcrire_ia_document', doc_id=doc.id) }}", {
@@ -681,7 +719,8 @@
                     headers: {
                         'Content-Type': 'application/json',
                         'X-CSRFToken': "{{ csrf_token() }}"
-                    }
+                    },
+                    body: JSON.stringify({ mode: mode })
                 });
 
                 const data = await response.json();
@@ -699,6 +738,7 @@
                 statusMsg.textContent = "❌ Erreur de communication avec le serveur : " + err.message;
             } finally {
                 btn.disabled = false;
+                if (modeSelect) modeSelect.disabled = false;
                 spinner.style.display = 'none';
                 btnText.textContent = "✨ Relancer le déchiffrage IA";
             }
@@ -788,6 +828,83 @@
                 }
             });
         })();
+
+        // --- Fonctions Modal Nouvelle Personne ---
+        function ouvrirModalNouvellePersonne() {
+            const m = document.getElementById('modalNouvellePersonne');
+            if (m) {
+                m.style.display = 'flex';
+                setTimeout(() => {
+                    const input = document.getElementById('quickNom');
+                    if (input) input.focus();
+                }, 50);
+            }
+        }
+
+        function fermerModalNouvellePersonne() {
+            const m = document.getElementById('modalNouvellePersonne');
+            if (m) m.style.display = 'none';
+        }
+
+        window.addEventListener('click', (e) => {
+            const m = document.getElementById('modalNouvellePersonne');
+            if (m && e.target === m) {
+                fermerModalNouvellePersonne();
+            }
+        });
     </script>
+
+    <!-- Modal Création rapide d'une personne rattachée -->
+    <div id="modalNouvellePersonne" style="display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.75); z-index: 9999; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
+        <div style="background: #1e293b; border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 12px; padding: 1.5rem; max-width: 480px; width: 92%; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem; border-bottom: 1px solid #334155; padding-bottom: 0.6rem;">
+                <h3 style="margin: 0; font-size: 1.05rem; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
+                    <span>➕</span> Créer une personne dans l'arbre
+                </h3>
+                <button type="button" onclick="fermerModalNouvellePersonne()" style="background: none; border: none; color: #94a3b8; font-size: 1.5rem; cursor: pointer; line-height: 1;">&times;</button>
+            </div>
+            <form method="POST" action="{{ url_for('rattacher_document', doc_id=doc.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="action" value="creer">
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 0.75rem;">
+                    <div>
+                        <label style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Nom *</label>
+                        <input type="text" name="nom" id="quickNom" required style="width: 100%; background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 0.5rem 0.65rem; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;" placeholder="Ex: WEILL">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Prénom *</label>
+                        <input type="text" name="prenom" id="quickPrenom" required style="width: 100%; background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 0.5rem 0.65rem; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;" placeholder="Ex: Barbe">
+                    </div>
+                </div>
+
+                <div style="margin-bottom: 0.75rem;">
+                    <label style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Sexe</label>
+                    <div style="display: flex; gap: 1.25rem; color: #cbd5e1; font-size: 0.85rem; padding-top: 0.2rem;">
+                        <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;"><input type="radio" name="sexe" value="F" checked> Féminin (F)</label>
+                        <label style="display: flex; align-items: center; gap: 5px; cursor: pointer;"><input type="radio" name="sexe" value="M"> Masculin (M)</label>
+                    </div>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-bottom: 1.25rem;">
+                    <div>
+                        <label style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Date naissance / baptême</label>
+                        <input type="text" name="date_naissance" id="quickDate" style="width: 100%; background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 0.5rem 0.65rem; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;" placeholder="Ex: 05/03/1847">
+                    </div>
+                    <div>
+                        <label style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 0.25rem;">Lieu</label>
+                        <input type="text" name="lieu_naissance" id="quickLieu" style="width: 100%; background: #0f172a; border: 1px solid #334155; color: #f8fafc; padding: 0.5rem 0.65rem; border-radius: 6px; font-size: 0.88rem; box-sizing: border-box;" placeholder="Ex: Wattwiller">
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: flex-end; gap: 0.6rem;">
+                    <button type="button" class="btn btn-secondary" onclick="fermerModalNouvellePersonne()" style="font-size: 0.85rem;">Annuler</button>
+                    <button type="submit" class="btn btn-primary" style="font-size: 0.85rem; background: linear-gradient(135deg, #0284c7 0%, #16a34a 100%); border: none;">
+                        ✓ Créer et rattacher l'acte
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 </body>
 </html>

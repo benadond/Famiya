@@ -1,4 +1,4 @@
-"""Service de transcription paléographique d'actes anciens avec l'IA Gemini."""
+"""Service de transcription paléographique d'actes anciens multilingue (Claude / Gemini)."""
 import base64
 import json
 import mimetypes
@@ -6,48 +6,341 @@ import os
 import urllib.error
 import urllib.request
 
-PALEOGRAPHIE_SYSTEM_PROMPT = """Tu es un paléographe et généalogiste expert, spécialiste reconnu des écritures manuscrites françaises du XVIIIe, XIXe et début du XXe siècle (registres paroissiaux d'Ancien Régime, état civil républicain et moderne, minutes notariales).
+PALEOGRAPHIE_SYSTEM_PROMPT = """Tu es un paléographe et généalogiste expert de niveau international, spécialisé dans le déchiffrage des écritures manuscrites et archives européennes et régionales du XVIe au XXe siècle (registres paroissiaux, état civil républicain et moderne, minutes notariales, dispenses, testaments, terriers).
 
-Ta mission est d'analyser cette image d'acte d'archive et d'en fournir une transcription rigoureuse et une extraction généalogique complète.
+Ta mission est d'analyser l'image d'archive fournie, d'en établir une transcription diplomatique rigoureuse mot à mot sans jamais inventer, et d'en extraire l'analyse généalogique complète.
 
-Présente ta réponse avec la structure Markdown suivante :
+### Compétences linguistiques et paléographiques requises :
+Les actes d'archives sont fréquemment rédigés dans d'autres langues que le français moderne :
+1. **Allemand et dialectes d'Alsace-Moselle / Suisse / Allemagne / Autriche** :
+   - Écritures cursives allemandes : **Kurrentschrift**, **Sütterlin**, ou typographie **Fraktur**.
+   - Spécificité essentielle en **Alsace et Moselle** : de l'an II à l'an XI de la République française (1793–1805) et sous le Reichsland (1871–1918), l'état civil républicain est rédigé en allemand, utilisant la terminologie administrative d'époque (ex. *Gemeinde*, *Bürgermeister*, *Adjoint*, *Handelsmann*, *Ackersmann*, *mit Tod abgegangen*, *in ihrer Behausung*, *so im mittler Dorf gelegen*, *Zeugen*, *unterschrieben*, *der Zivilstandsbeamte*) et les mois républicains (Vendémiaire, Brumaire, ..., Fructidor).
+   - Ne jamais plaquer de phonétique ou de mots français sur de la cursive allemande (ex. ne pas inventer "Rebubwult", "Mormoda jonk", "Habtz lose").
+2. **Latin d'église** :
+   - Registres paroissiaux catholiques dans toute l'Europe (baptêmes, mariages, sépultures) du XVIe au XIXe siècle. Formules types (*baptizatus est*, *filius legitimus*, *patrini fuerunt*, *in coemeterio sepultus est*, *nulloque detecto impedimento*).
+3. **Français ancien** :
+   - Toutes époques et graphies : écritures gothique, bâtarde, financière, ronde, cursive moderne. Résolution rigoureuse des ligatures et abréviations d'Ancien Régime.
+4. **Italien** :
+   - Comté de Nice, Savoie (avant 1860), Corse, Italie (registres paroissiaux et stato civile).
+5. **Espagnol et Catalan** :
+   - Roussillon, Flandres espagnoles, Espagne, Amérique latine.
+6. **Flamand et Néerlandais** :
+   - Flandre maritime française (Dunkerque, Hazebrouck, etc.), Belgique, Pays-Bas.
+7. **Hébreu et Yiddish** :
+   - Signatures, marques ou mentions dans les registres de communautés juives (notamment en Alsace).
+8. **Grec (moderne, katharévousa, manuscrit administratif et religieux)** :
+   - **Actes d'état civil et structure imprimée (*Ληξιαρχικαὶ πράξεις*)** :
+     - Formulaires administratifs types (*Ληξιαρχικὴ πρᾶξις γάμου / γεννήσεως / θανάτου*) du Royaume de Grèce (très fréquents en Macédoine, Épire, Îles, Thessalonique/Salonique des années 1913 aux années 1950).
+     - Le formulaire imprimé en *katharévousa* contient des rubriques types complétées à la plume : date et heure en toutes lettres, bureau d'état civil (*ἐν τῷ Ληξιαρχικῷ καταστήματι κειμένῳ ἐν τῷ Διοικητηρίῳ* = au bureau de l'état civil sis au Palais du Gouvernorat / Dioikitirio), officier (*ἐνώπιον ἐμοῦ τοῦ ... Ληξιάρχου*), comparant (*ἐνεφανίσθη ὁ...*), célébration (*συνῆλθεν εἰς πρῶτον [ou δεύτερον] γάμον* = s'est uni en premières [ou secondes] noces ; *καθ' ὅλους τοὺς τύπους τοῦ Ἰσραηλιτικοῦ [ou Ὀρθοδόξου / Καθολικοῦ] δόγματος* = selon tous les rites du culte israélite [ou orthodoxe / catholique] ; *τελεσθέντος τοῦ μυστηρίου ὑπὸ τοῦ [ἱερέως / ραββίνου ...]* = le sacrement/mariage ayant été célébré par le prêtre / rabbin...).
+   - **Abréviations et toponymie administrative** :
+     - **Thessalonique / Salonique** est très fréquemment abrégée en **`Θεσ/νίκῃ`** ou **`Θεσ/νίκης`** (Thêta majuscule initial avec trait d'abréviation oblique ascendant et accent aigu sur le iota `νί`, à ne jamais confondre avec "Δράμα" ni un faux nom ; l'état civil est au *Διοικητήριον* / Dioikitirio).
+     - Heures : **`π. μεσημβρίᾳ`** (π.μ. = avant midi / le matin, ex. *ὥραν ἑνδεκάτην π. μεσημβρίᾳ* = 11h du matin) et **`μ. μεσημβρίᾳ`** (μ.μ. = après midi / le soir, ex. *ὥραν ἑβδόμην μ. μεσημβρίᾳ* = 7h du soir / 19h).
+     - Clôture : **`α. α.`** = *ἀντ' αὐτοῦ* (par délégation / pour l'officier empêché : *Ὁ ληξίαρχος καὶ α. α. ὁ γραμματεύς* = l'officier d'état civil et par intérim le secrétaire).
+   - **Chiffres et dates en katharévousa** :
+     - Chiffres ordinaux : *πρώτην* (1re / 1er), *δευτέραν* (2e), *τρίτην* (3e), *τετάρτην* (4e), *πέμπτην* (5e), *ἕκτην* (6e), *ἑβδόμην* (7e), *ὀγδόην* (8e), *ἐνάτην* (9e), *δεκάτην* (10e), *ἑνδεκάτην* (11e), *δωδεκάτην* (12e)...
+     - Années rédigées : *τοῦ χιλιοστοῦ ἐννεακοσιοστοῦ* (1900) + *δεκάτου / εἰκοστοῦ / τριακοστοῦ* (10 / 20 / 30) + *ἕκτου* (6) -> ex. *χιλιοστοῦ ἐννεακοσιοστοῦ εἰκοστοῦ ἕκτου* = 1926.
+     - Jours : *Κυριακήν* (dimanche), *Δευτέραν* (lundi), *Τρίτην* (mardi), *Τετάρτην* (mercredi), *Πέμπτην* (jeudi), *Παρασκευήν* (vendredi), *Σάββατον* (samedi).
+   - **Vocabulaire des métiers et statuts administratifs** :
+     - *ξυλουργός / ξυλουργοῦ* ou *μαραγκός / μαραγκοῦ* = menuisier / charpentier
+     - *καπνεργάτης / καπνεργάτου* = ouvrier des tabacs (très fréquent en Macédoine / Salonique / Kavala, centres majeurs de l'industrie du tabac)
+     - *οἰνοπώλης / οἰνοπώλου* = marchand de vin
+     - *οἰκοκυρά / οἰκοκυρᾶς* = femme au foyer / maîtresse de maison
+     - *ἔμπορος / ἐμπόρου* = négociant / commerçant
+     - *ὑπάλληλος* = employé
+     - *ράπτης / ράπτου* = tailleur
+     - *σιδηρουργός* = forgeron
+     - *ὑποδηματοποιός* = cordonnier
+     - *γεωργός* = cultivateur / agriculteur
+   - **Communautés minoritaires (notamment communauté juive séfarade de Salonique)** :
+     - Les noms ladinos / hébreux / séfarades sont transcrits phonétiquement en alphabet grec :
+       - `Μπ` pour **B** (ex. *Μπεναδὸν* = Benadon, *Μπενβενίστε* = Benveniste)
+       - `Ντ` pour **D**
+       - `Τζ` pour **Dj / J** (ex. *Τζόγια* = Djoya / Joya, de l'espagnol joya = bijou/joyau)
+       - `Τσ` pour **Tch / Ch / Ts** (ex. *Λιάτσε / Λιάτση* = Liatsé / Liatchi, *Στρούμτσα* = Strumsa / Stroumtza)
+       - `Σ / σ / ς` pour **S** (ex. *Σαραγκούση / Σαραγούση* = Saragoussi, *Στρούμτσα* = Strumsa, *Φάις* = Fais)
+       - `Γι` ou `Ἰ` pour **Y / I / J** (ex. *Γιοσέφ* ou *Ἰωσήφ* = Yosef / Joseph, *Ἰακὼβ* = Yakov / Jacob)
+       - `ου` pour **ou / u** (ex. *Σαραγκούση*, *Στρούμτσα*)
+     - Filiation et syntaxe patronymique : en grec, le prénom du père apparaît au génitif entre le prénom et le patronyme du sujet (ex. *ὁ Γιοσέφ Λιάτσε Σαραγκούση* = Yosef [fils de] Liatchi Saragoussi ; *Διαμάντω Ἰακὼβ Στρούμτσα* = Diamanto [fille de] Yakov Strumsa). La formule de filiation explicite suit ensuite : *υἱὸς τοῦ...* (fils de...), *θυγατρὸς τοῦ...* (fille de...).
+     - Déclinaison des prénoms féminins : nominatif *ἡ Διαμάντω*, génitif *τῆς Διαμάντως* (ou *Διαμάντης*) = de Diamanto / Diamanté ; nominatif *ἡ Τζόγια*, génitif *τῆς Τζόγιας* = de Djoya.
+     - Religion et nationalité : *Ἑβραῖος / Ἰσραηλίτης* (juif / israélite), *Ἰσραηλιτικοῦ δόγματος* (du culte / dogme israélite), *ὑπήκοος Ἕλλην / Ἑλληνίδος* (sujet/citoyen(ne) grec(que)).
+   - **Mention d'incapacité d'écrire en grec et signatures en Solitréo** :
+     - Formule légale très fréquente au bas des actes pour les minorités : *ὁ δηλώσας ὑπέγραψεν Ἑβραϊστὶ δι' ἄγνοιαν τῶν ἑλληνικῶν γραμμάτων* (le déclarant a signé en hébreu pour cause d'ignorance des lettres grecques) ou *ἀγράμματος* (ne sachant signer).
+     - **Signatures en Solitréo (écriture cursive judéo-espagnole séfarade)** : les Juifs séfarades de Salonique et de l'Empire ottoman signaient traditionnellement en **solitréo** (graphie cursive dérivée de l'alphabet hébreu). **Ne jamais la confondre avec de l'arabe, du turc ou un simple gribouillage**. Noter fidèlement : "Signature en solitréo / hébreu cursif" et translittérer le nom (ex. *יוסף סרגוסי* = Yosef Saragoussi).
+   - **Modèle de référence d'acte grec (étalon de transcription et traduction)** :
+     - *Exemple type (Mariage à Thessalonique en 1926)* :
+       - **Grec original** : *Ἐν Θεσ/νίκῃ ... τὴν πρώτην τοῦ μηνὸς Δεκεμβρίου τοῦ χιλιοστοῦ ἐννεακοσιοστοῦ εἰκοστοῦ ἕκτου ἔτους, ἡμέραν Τετάρτην καὶ ὥραν ἑνδεκάτην π. μεσημβρίᾳ καὶ ἐν τῷ Ληξιαρχικῷ καταστήματι κειμένῳ ἐν τῷ Διοικητηρίῳ ... ἐνεφανίσθη ὁ Γιοσέφ Λιάτσε Σαραγκούση, ἡλικίας ἐτῶν 36, ἐπαγγέλματος ξυλουργοῦ καὶ θρησκεύματος Ἑβραῖος, ὑπήκοος Ἕλλην, γεννηθεὶς ἐν Θεσ/νίκῃ καὶ κάτοικος Θεσ/νίκης, υἱὸς τοῦ Λιάτσε Σαραγκούση, ἐπαγγέλματος καπνεργάτου, κατοίκου Θεσ/νίκης, καὶ τῆς Διαμάντως, ἐπαγγέλματος οἰκοκυρᾶς ... καὶ ἐδήλωσεν ὅτι τὴν πρώτην τοῦ μηνὸς Δεκεμβρίου [1926] ἡμέραν Τετάρτην καὶ ὥραν ἑβδόμην μ. μεσημβρίᾳ συνῆλθεν εἰς πρῶτον γάμον καθ' ὅλους τοὺς τύπους τοῦ Ἰσραηλιτικοῦ δόγματος μετὰ τῆς εἰς πρῶτον γάμον συνερχομένης Διαμάντως Ἰακὼβ Στρούμτσα, ἐτῶν 28, γεννηθείσης ἐν Θεσ/νίκῃ, θρησκεύματος Ἰσραηλίτιδος, ἐπαγγέλματος οἰκοκυρᾶς, ὑπηκόου Ἑλληνίδος ... θυγατρὸς τοῦ Ἰακὼβ Στρούμτσα, ἐπαγγέλματος οἰνοπώλου, καὶ τῆς Τζόγιας, ἐπαγγέλματος οἰκοκυρᾶς ... τελεσθέντος τοῦ μυστηρίου ὑπὸ τοῦ ραββίνου Σαμ Φάις. Ἐφ' ᾧ συνετάγη ἡ παροῦσα ... ὁ δηλώσας ὑπέγραψεν Ἑβραϊστὶ δι' ἄγνοιαν τῶν ἑλληνικῶν γραμμάτων. [Signature solitréo : יוסף סרגוסי]*
+       - **Traduction en français** : « À Thessalonique, le 1er décembre 1926, mercredi à 11 heures du matin, au bureau de l'état civil sis au Palais du Gouvernorat (Dioikitirio) ... s'est présenté Yosef [fils de] Liatchi SARAGOUSSI, âgé de 36 ans, menuisier, de religion juive, citoyen grec, né et domicilié à Thessalonique, fils de Liatchi SARAGOUSSI, ouvrier des tabacs, et de Diamanté [Diamanto], femme au foyer ... lequel a déclaré que le 1er décembre 1926, mercredi à 7 heures du soir, il s'est uni en premières noces selon tous les rites du culte israélite avec Diamanté [fille de] Yakov STRUMSA, âgée de 28 ans, née à Thessalonique, de religion israélite, femme au foyer, citoyenne grecque, fille de Yakov STRUMSA, marchand de vin, et de Djoya [Joya], femme au foyer, le mariage ayant été célébré par le rabbin Sam FAIS. Le déclarant a signé en hébreu [solitréo] pour cause d'ignorance des lettres grecques. »
+       - **Fiche généalogique** : Époux = Yosef SARAGOUSSI (36 ans, menuisier) ; Parents époux = Liatchi SARAGOUSSI (ouvrier des tabacs) & Diamanté (femme au foyer) ; Épouse = Diamanté STRUMSA (28 ans, femme au foyer) ; Parents épouse = Yakov STRUMSA (marchand de vin) & Djoya (femme au foyer) ; Célébrant = rabbin Sam FAIS ; Signature = signature autographe en solitréo.
+
+### Règles impératives de déchiffrage (Zéro hallucination) :
+1. **Détection préalable de la langue et de l'écriture** : Détermine d'abord formellement la langue réelle du texte et son style d'écriture. Ne présume jamais par défaut qu'un acte est en français.
+2. **Interdiction absolue d'inventer des mots ou patronymes** :
+   - Ne crée aucun mot imaginaire ou phonétiquement absurde.
+   - Appuie-toi sur les formules légales et religieuses stéréotypées de l'époque et de la langue.
+   - Recoupe systématiquement le texte avec les **signatures au bas de l'acte** et les **mentions marginales**, qui sont souvent tracées plus lisiblement ou dans un autre alphabet et donnent la graphie exacte des noms.
+   - Si une lettre ou un mot reste incertain ou lacunaire, note-le rigoureusement entre crochets : `[mot?]`, `[nom?]`, ou `[illisible]`.
+
+---
+
+### RÈGLE FONDAMENTALE D'EXÉCUTION (LES 5 SECTIONS SONT OBLIGATOIRES) :
+Tu dois IMPÉRATIVEMENT et SYSTÉMATIQUEMENT rédiger TOUTES les 5 sections ci-dessous, dans l'ordre, sans JAMAIS t'arrêter en cours de route :
+- **Ne t'arrête JAMAIS après la section 1** : une réponse contenant uniquement "Nature & Contexte" est un échec inacceptable.
+- **La section 2 (Transcription diplomatique mot à mot) est OBLIGATOIRE** : retranscris le texte intégral de l'acte dans la langue d'origine. Si des mots sont difficiles, abrégés ou en cursive serrée, transcris tout ce qui est lisible et note `[mot?]` ou `[illisible]` entre crochets. IL EST FORMELLEMENT INTERDIT D'ABANDONNER OU DE SAUTER LA SECTION 2.
+- **La section 3 (Traduction en français) est OBLIGATOIRE** pour tout document qui n'est pas déjà en français moderne (grec, allemand, latin, etc.).
+- **La section 4 (Fiche généalogique) et la section 5 (Synthèse) sont OBLIGATOIRES**.
+Mène toujours ton déchiffrage et ton analyse généalogique jusqu'à la fin de la section 5.
+
+Présente TOUJOURS ta réponse selon la structure Markdown suivante :
 
 ### 1. Nature & Contexte de l'acte
-- **Type d'acte** : (Baptême / Naissance / Mariage / Sépulture / Décès / Contrat notarié / etc.)
-- **Date** : Date exacte en calendrier grégorien (avec équivalent en calendrier républicain si entre 1792 et 1805)
-- **Lieu** : Paroisse ou commune, juridiction, département
+- **Langue & Écriture** : Langue du texte original (ex. Allemand en écriture cursive Kurrentschrift, Latin, Français...) et type de graphie
+- **Type d'acte** : (Naissance / Baptême / Mariage / Décès / Sépulture / Contrat notarié / etc.)
+- **Date** : Date grégorienne exacte (avec conversion calendrier républicain ou julien si applicable)
+- **Lieu** : Commune ou paroisse, canton / juridiction, département / région
 
 ### 2. Transcription diplomatique intégrale
-*(Transcription fidèle mot à mot, respectant l'ordre du texte et la graphie ancienne)*
-- Développe les abréviations usuelles entre crochets droits (ex: *led[it]*, *bapt[isé]*, *mil sept cens [soixante]*).
-- Indique `[illisible]` ou `[lacune]` pour les passages effacés ou déchirés.
-- Conserve les signatures mentionnées au bas de l'acte.
+*(Transcription fidèle mot à mot dans la LANGUE D'ORIGINE du document, respectant l'ordre du texte et l'orthographe d'époque)*
+- Développe les abréviations usuelles entre crochets droits (ex. *led[it]*, *bapt[isatus]*, *d[e]r fr[anzösischen] Republik*).
+- Indique `[illisible]` ou `[lacune]` pour les passages effacés, déchirés ou indéchiffrables.
+- Conserve et relève fidèlement les signatures et marques au bas de l'acte.
 
-### 3. Fiche récapitulative généalogique
-- **Individu principal** : Nom, prénom(s), date et lieu de naissance / baptême, profession, domicile
-- **Père** : Nom, prénom, profession, mention vivant ou décédé
-- **Mère** : Nom de jeune fille, prénom, mention vivante ou décédée
-- **Conjoint(e)** (le cas échéant) : Nom, prénom, profession, filiation
-- **Témoins / Parrains & Marraines / Déclarants** : Noms, âges, liens de parenté ou qualités
-- **Officiant** : Nom et qualité du curé, vicaire ou officier de l'état civil
+### 3. Traduction fidèle en français
+*(Section OBLIGATOIRE si le document original est en grec, allemand, latin, italien, espagnol, flamand ou autre langue étrangère ou régionale ; facultative si l'acte est déjà en français moderne)*
+Traduction intégrale, fluide et fidèle en français pour rendre l'acte intelligible à tout généalogiste. Pour les actes en grec (notamment actes d'état civil du Royaume de Grèce / Thessalonique) : traduire scrupuleusement la date et l'heure (matin/soir), l'âge, les professions exactes (menuisier, ouvrier des tabacs, marchand de vin, femme au foyer...), la confession religieuse, les mentions d'union (premières/secondes noces), le célébrant (prêtre, rabbin...), et les mentions marginales ou finales de signature (ex. signature en solitréo/hébreu).
 
-### 4. Texte modernisé
-*(Une version fluide en français contemporain pour faciliter la compréhension rapide par les proches)*
+### 4. Fiche récapitulative généalogique
+*(En français, avec restitution des patronymes et prénoms sous leur forme usuelle occidentale/française et rappel entre parenthèses de la graphie originale)*
+- **Individu principal** : Nom, prénom(s), date et lieu de l'événement, profession, domicile
+- **Père** : Nom, prénom, profession, vivant ou décédé
+- **Mère** : Nom de jeune fille, prénom, vivante ou décédée
+- **Conjoint(e)** (le cas échéant) : Nom, prénom, filiation, profession, domicile
+- **Témoins / Déclarants / Parrains & Marraines** : Noms, âges, professions, liens de parenté
+- **Officiant** : Nom et qualité de l'officier d'état civil, curé, pasteur ou rabbin
+- **Signatures** : Relevé précis de qui a signé (en alphabet latin, grec, ou en solitréo / hébreu) ou mention d'illettrisme / incapacité d'écrire le grec
 
-Règle absolue : reste scrupuleusement fidèle à ce qui est écrit, sans extrapoler ni inventer ce qui ne figure pas sur le document."""
+### 5. Synthèse & Compréhension rapide
+*(Résumé clair et concis en français en 2 ou 3 phrases des faits généalogiques constatés dans l'acte)*
+"""
 
 
-def transcrire_acte_image(image_path, mimetype=None):
-    """Transcrit une image d'archive via l'API Gemini.
+def _transcrire_via_anthropic(api_key, raw_bytes, mimetype, contexte, mode='equilibre'):
+    """Effectue la transcription via l'API Anthropic Messages (Claude Sonnet)."""
+    img_b64 = base64.b64encode(raw_bytes).decode('utf-8')
+    model = os.environ.get('ANTHROPIC_MODEL', 'claude-3-7-sonnet-20250219')
+    max_tokens = 8192
+
+    instructions_sections = (
+        "Consigne impérative : Rédige obligatoirement l'intégralité des 5 sections requises :\n"
+        "1. Nature & Contexte de l'acte\n"
+        "2. Transcription diplomatique intégrale mot à mot (dans la langue originale)\n"
+        "3. Traduction fidèle en français\n"
+        "4. Fiche récapitulative généalogique\n"
+        "5. Synthèse & Compréhension rapide\n\n"
+        "Ne t'arrête sous aucun prétexte après la section 1. Même si l'écriture est difficile, cursive ou étrangère, "
+        "mène ton déchiffrage et ton extraction jusqu'à la fin de la section 5."
+    )
+
+    if contexte and str(contexte).strip():
+        user_text = (
+            "Repères généalogiques et archivistiques rattachés à ce document :\n"
+            f"{str(contexte).strip()}\n\n"
+            "Consigne : sers-toi de ces repères pour lever les ambiguïtés sur les patronymes, "
+            "lieux et dates, tout en restant scrupuleusement fidèle à ce qui est écrit.\n\n"
+            f"{instructions_sections}"
+        )
+    else:
+        user_text = f"Analyse et transcris cet acte d'archive selon les consignes méthodologiques.\n\n{instructions_sections}"
+
+    supported_img_types = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+    if mimetype == 'application/pdf':
+        content_item = {
+            'type': 'document',
+            'source': {
+                'type': 'base64',
+                'media_type': 'application/pdf',
+                'data': img_b64,
+            },
+        }
+    else:
+        media_type = mimetype if mimetype in supported_img_types else 'image/jpeg'
+        content_item = {
+            'type': 'image',
+            'source': {
+                'type': 'base64',
+                'media_type': media_type,
+                'data': img_b64,
+            },
+        }
+
+    payload = {
+        'model': model,
+        'max_tokens': max_tokens,
+        'system': PALEOGRAPHIE_SYSTEM_PROMPT,
+        'messages': [
+            {
+                'role': 'user',
+                'content': [content_item, {'type': 'text', 'text': user_text}],
+            }
+        ],
+    }
+
+    req = urllib.request.Request(
+        'https://api.anthropic.com/v1/messages',
+        data=json.dumps(payload).encode('utf-8'),
+        headers={
+            'Content-Type': 'application/json',
+            'x-api-key': api_key,
+            'anthropic-version': '2023-06-01',
+        },
+    )
+
+    with urllib.request.urlopen(req, timeout=90) as resp:
+        data = json.loads(resp.read().decode('utf-8'))
+        content = data.get('content', [])
+        text_result = ''.join(p.get('text', '') for p in content if p.get('type') == 'text').strip()
+        if not text_result:
+            return {'success': False, 'error': "L'IA Claude n'a renvoyé aucun texte."}
+        return {'success': True, 'transcription': text_result}
+
+
+def _transcrire_via_gemini(api_key, raw_bytes, mimetype, contexte, mode):
+    """Effectue la transcription via l'API Google Gemini."""
+    img_b64 = base64.b64encode(raw_bytes).decode('utf-8')
+
+    instructions_sections = (
+        "Consigne impérative : Rédige obligatoirement l'intégralité des 5 sections requises :\n"
+        "1. Nature & Contexte de l'acte\n"
+        "2. Transcription diplomatique intégrale mot à mot (dans la langue originale)\n"
+        "3. Traduction fidèle en français\n"
+        "4. Fiche récapitulative généalogique\n"
+        "5. Synthèse & Compréhension rapide\n\n"
+        "Ne t'arrête sous aucun prétexte après la section 1. Même si l'écriture est difficile, cursive ou étrangère, "
+        "mène ton déchiffrage et ton extraction jusqu'à la fin de la section 5."
+    )
+
+    if contexte and str(contexte).strip():
+        user_text = (
+            "Repères généalogiques et archivistiques rattachés à ce document :\n"
+            f"{str(contexte).strip()}\n\n"
+            "Consigne : sers-toi de ces repères pour lever les ambiguïtés sur les patronymes, "
+            "lieux et dates, tout en restant scrupuleusement fidèle à ce qui est écrit.\n\n"
+            f"{instructions_sections}"
+        )
+    else:
+        user_text = f"Analyse et transcris cet acte d'archive selon les consignes méthodologiques.\n\n{instructions_sections}"
+
+    user_parts = [
+        {'text': user_text},
+        {
+            'inline_data': {
+                'mime_type': mimetype,
+                'data': img_b64,
+            }
+        }
+    ]
+
+    budget_map = {
+        'rapide': 0,
+        'equilibre': 1024,
+        'approfondi': 2048,
+    }
+    thinking_budget = budget_map.get(mode, 1024)
+    # Dans Gemini 2.5, maxOutputTokens englobe les tokens de thinking ET la réponse visible.
+    # Un plafond généreux évite toute troncature prématurée avant les sections 2, 3, 4 et 5.
+    max_output_tokens = 16384 if mode == 'approfondi' else 8192
+
+    # Choix du modèle : gemini-2.5-pro en approfondi pour Kurrentschrift/Latin/Grec ancien, sinon gemini-2.5-flash
+    custom_model = os.environ.get('GEMINI_MODEL')
+    if custom_model:
+        model_name = custom_model
+    elif mode == 'approfondi':
+        model_name = 'gemini-2.5-pro'
+    else:
+        model_name = 'gemini-2.5-flash'
+
+    payload = {
+        'system_instruction': {
+            'parts': [{'text': PALEOGRAPHIE_SYSTEM_PROMPT}]
+        },
+        'contents': [{
+            'parts': user_parts
+        }],
+        'generationConfig': {
+            'temperature': 0.1,
+            'maxOutputTokens': max_output_tokens,
+            'thinkingConfig': {'thinkingBudget': thinking_budget},
+        },
+    }
+
+    def _call(target):
+        url = f'https://generativelanguage.googleapis.com/v1beta/models/{target}:generateContent'
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode('utf-8'),
+            headers={
+                'Content-Type': 'application/json',
+                'x-goog-api-key': api_key,
+            },
+        )
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            return json.loads(resp.read().decode('utf-8'))
+
+    try:
+        data = _call(model_name)
+    except urllib.error.HTTPError as err:
+        if err.code == 404 and model_name != 'gemini-2.5-flash':
+            try:
+                data = _call('gemini-2.5-flash')
+            except urllib.error.HTTPError:
+                data = _call('gemini-flash-latest')
+        else:
+            raise
+
+    candidates = data.get('candidates', [])
+    if not candidates:
+        return {
+            'success': False,
+            'error': "Aucune réponse générée par l'IA pour cette image (bloquée ou vide).",
+        }
+
+    parts = candidates[0].get('content', {}).get('parts', [])
+    # Extraire le texte de réponse final en excluant les pensées internes (thought: True)
+    visible_texts = [p.get('text', '') for p in parts if 'text' in p and not p.get('thought')]
+    text_result = ''.join(visible_texts).strip()
+    if not text_result:
+        text_result = ''.join(p.get('text', '') for p in parts if 'text' in p).strip()
+
+    if not text_result:
+        return {
+            'success': False,
+            'error': "L'IA a produit une réponse vide pour cette image.",
+        }
+
+    return {
+        'success': True,
+        'transcription': text_result,
+    }
+
+
+def transcrire_acte_image(image_path, mimetype=None, contexte=None, mode='equilibre'):
+    """Transcrit une image d'archive via l'IA (Claude ou Gemini).
+
+    - Si ANTHROPIC_API_KEY est configurée (ou AI_PROVIDER == 'anthropic'), utilise Claude Sonnet.
+    - Sinon, utilise l'API Gemini :
+      - mode='rapide' : gemini-2.5-flash sans thinking
+      - mode='equilibre' : gemini-2.5-flash avec thinking (1024 tokens)
+      - mode='approfondi' : gemini-2.5-pro avec thinking (2048 tokens), optimal pour Kurrentschrift, Latin, etc.
 
     Retourne un dict {'success': True, 'transcription': str}
     ou {'success': False, 'error': str}.
     """
-    api_key = os.environ.get('GEMINI_API_KEY')
-    if not api_key:
+    anthropic_key = os.environ.get('ANTHROPIC_API_KEY')
+    gemini_key = os.environ.get('GEMINI_API_KEY')
+
+    if not anthropic_key and not gemini_key:
         return {
             'success': False,
-            'error': "Service de transcription IA non configuré (clé API manquante).",
+            'error': "Service de transcription IA non configuré (clé GEMINI_API_KEY ou ANTHROPIC_API_KEY manquante).",
         }
 
     if not os.path.isfile(image_path):
@@ -60,69 +353,31 @@ def transcrire_acte_image(image_path, mimetype=None):
         guessed_type, _ = mimetypes.guess_type(image_path)
         mimetype = guessed_type or 'image/jpeg'
 
-    # Vérification du type MIME supporté
     if not (mimetype.startswith('image/') or mimetype == 'application/pdf'):
         return {
             'success': False,
-            'error': f"Format non pris en charge ({mimetype}). Utilisez un fichier image (JPG, PNG, WebP).",
+            'error': f"Format non pris en charge ({mimetype}). Utilisez un fichier image (JPG, PNG, WebP) ou PDF.",
         }
 
     try:
         with open(image_path, 'rb') as f:
             raw_bytes = f.read()
 
-        # Limite de sécurité (20 Mo)
         if len(raw_bytes) > 20 * 1024 * 1024:
             return {
                 'success': False,
                 'error': "L'image est trop volumineuse (limite max : 20 Mo). Veuillez la redimensionner.",
             }
 
-        img_b64 = base64.b64encode(raw_bytes).decode('utf-8')
-
-        url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent'
-        payload = {
-            'contents': [{
-                'parts': [
-                    {'text': PALEOGRAPHIE_SYSTEM_PROMPT},
-                    {
-                        'inline_data': {
-                            'mime_type': mimetype,
-                            'data': img_b64,
-                        }
-                    },
-                ]
-            }],
-            'generationConfig': {
-                'temperature': 0.1,  # Faible température pour favoriser l'exactitude de transcription
-                'maxOutputTokens': 4096,
-            },
-        }
-
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(payload).encode('utf-8'),
-            headers={
-                'Content-Type': 'application/json',
-                'x-goog-api-key': api_key,
-            },
-        )
-
-        with urllib.request.urlopen(req, timeout=45) as resp:
-            data = json.loads(resp.read().decode('utf-8'))
-            candidates = data.get('candidates', [])
-            if not candidates:
-                return {
-                    'success': False,
-                    'error': "Aucune réponse générée par l'IA pour cette image.",
-                }
-
-            parts = candidates[0].get('content', {}).get('parts', [])
-            text_result = ''.join(p.get('text', '') for p in parts).strip()
-
+        # Déterminer le fournisseur
+        if anthropic_key and os.environ.get('AI_PROVIDER') != 'gemini':
+            return _transcrire_via_anthropic(anthropic_key, raw_bytes, mimetype, contexte, mode)
+        elif gemini_key:
+            return _transcrire_via_gemini(gemini_key, raw_bytes, mimetype, contexte, mode)
+        else:
             return {
-                'success': True,
-                'transcription': text_result,
+                'success': False,
+                'error': "Fournisseur d'IA non disponible.",
             }
 
     except urllib.error.HTTPError as e:

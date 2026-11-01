@@ -779,7 +779,8 @@ def register_routes(app):
         if not peut(current_user, arbre, 'suppression'):
             abort(403)
         doc = Document.query.filter_by(id=doc_id, arbre_id=arbre.id).first_or_404()
-        personne_id = doc.source.personne_id
+        source = doc.source
+        personne_id = source.personne_id if source else None
 
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
         if os.path.exists(filepath):
@@ -789,8 +790,17 @@ def register_routes(app):
                 pass
 
         db.session.delete(doc)
+        if source and getattr(source, 'personne_id', None) == 0 and len(source.documents) <= 1:
+            db.session.delete(source)
         db.session.commit()
-        return redirect(url_for('fiche_personne', id=personne_id))
+        flash("Acte supprimé avec succès.", "success")
+
+        next_page = request.form.get('next')
+        if next_page and next_page.startswith('/'):
+            return redirect(next_page)
+        if personne_id and personne_id > 0:
+            return redirect(url_for('fiche_personne', id=personne_id))
+        return redirect(url_for('atelier_transcription'))
 
     # Route : Atelier de transcription d'un document
     @app.route('/document/<int:doc_id>/transcription', methods=['GET', 'POST'])
@@ -815,6 +825,7 @@ def register_routes(app):
         source = doc.source
         personne = source.personne if source and source.personne_id and source.personne_id > 0 else None
         peut_modifier = peut(current_user, arbre, 'modification')
+        peut_supprimer = peut(current_user, arbre, 'suppression')
         toutes_personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
 
         return render_template(
@@ -824,6 +835,7 @@ def register_routes(app):
             personne=personne,
             arbre=arbre,
             peut_modifier=peut_modifier,
+            peut_supprimer=peut_supprimer,
             toutes_personnes=toutes_personnes
         )
 
@@ -837,6 +849,42 @@ def register_routes(app):
         if not peut(current_user, arbre, 'modification'):
             abort(403)
         doc = Document.query.filter_by(id=doc_id, arbre_id=arbre.id).first_or_404()
+
+        action = request.form.get('action')
+        if action == 'creer':
+            nom = (request.form.get('nom') or '').strip()
+            prenom = (request.form.get('prenom') or '').strip()
+            if not nom and not prenom:
+                flash("Veuillez renseigner au moins un nom ou un prénom.", "danger")
+                return redirect(url_for('transcription_document', doc_id=doc.id))
+
+            sexe = request.form.get('sexe', 'M')
+            if sexe not in ['M', 'F']:
+                sexe = 'M'
+            date_naissance = (request.form.get('date_naissance') or '').strip() or None
+            lieu_naissance = (request.form.get('lieu_naissance') or '').strip() or None
+
+            nouvelle_personne = Personne(
+                user_id=current_user.id,
+                arbre_id=arbre.id,
+                modifie_par_id=current_user.id,
+                date_modification=datetime.utcnow(),
+                nom=nom or 'Inconnu',
+                prenom=prenom or 'Inconnu',
+                sexe=sexe,
+                date_naissance=date_naissance,
+                lieu_naissance=lieu_naissance,
+                statut_vital='decede' if (date_naissance and any(c.isdigit() for c in date_naissance)) else 'vivant'
+            )
+            db.session.add(nouvelle_personne)
+            db.session.flush()
+
+            doc.source.personne_id = nouvelle_personne.id
+            doc.source.titre = f"Acte d'archive — {nouvelle_personne.prenom} {nouvelle_personne.nom}"
+            db.session.commit()
+            flash(f"La fiche de {nouvelle_personne.prenom} {nouvelle_personne.nom} a été créée dans l'arbre et l'acte y est rattaché.", "success")
+            return redirect(url_for('transcription_document', doc_id=doc.id))
+
         personne_id = request.form.get('personne_id')
 
         if personne_id and personne_id.isdigit() and int(personne_id) > 0:
@@ -865,8 +913,34 @@ def register_routes(app):
         if not peut(current_user, arbre, 'modification'):
             return jsonify({'success': False, 'error': "Vous n'avez pas le droit de modifier cet arbre."}), 403
 
+        mode = (request.get_json(silent=True) or {}).get('mode', 'equilibre')
+
+        # Repères généalogiques pour enrichir et fiabiliser la transcription
+        contexte_parts = []
+        source = doc.source
+        personne = source.personne if source and source.personne_id and source.personne_id > 0 else None
+        if personne:
+            contexte_parts.append(f"Individu rattaché : {personne.nom} {personne.prenom}")
+            if personne.date_naissance or personne.lieu_naissance:
+                contexte_parts.append(f"Naissance estimée : {personne.date_naissance or ''} à {personne.lieu_naissance or ''}".strip())
+            if personne.date_deces or personne.lieu_deces:
+                contexte_parts.append(f"Décès estimé : {personne.date_deces or ''} à {personne.lieu_deces or ''}".strip())
+            if personne.pere:
+                contexte_parts.append(f"Père : {personne.pere.nom} {personne.pere.prenom}")
+            if personne.mere:
+                contexte_parts.append(f"Mère : {personne.mere.nom} {personne.mere.prenom}")
+        if source:
+            if source.titre:
+                contexte_parts.append(f"Titre de l'acte : {source.titre}")
+            if source.reference:
+                contexte_parts.append(f"Cote / registre d'archives : {source.reference}")
+        if doc.nom_original:
+            contexte_parts.append(f"Nom de fichier : {doc.nom_original}")
+
+        contexte = "\n".join(contexte_parts) if contexte_parts else None
+
         filepath = os.path.join(app.config['UPLOAD_FOLDER'], doc.nom_fichier)
-        res = transcrire_acte_image(filepath, doc.mimetype)
+        res = transcrire_acte_image(filepath, doc.mimetype, contexte=contexte, mode=mode)
 
         if res.get('success'):
             doc.transcription = res['transcription']
@@ -956,7 +1030,8 @@ def register_routes(app):
             arbre=arbre,
             personnes=personnes,
             docs_images=docs_images,
-            peut_ajouter=peut(current_user, arbre, 'ajout')
+            peut_ajouter=peut(current_user, arbre, 'ajout'),
+            peut_supprimer=peut(current_user, arbre, 'suppression')
         )
 
     # Route : Servir les fichiers uploadés (photos, documents)
