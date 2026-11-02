@@ -648,7 +648,9 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False, arbre_id=None):
         lines.append(f"0 @S{s.id}@ SOUR")
         lines.append(f"1 TITL {s.titre.strip()}")
         if s.url_acte:
-            lines.append(f"2 _URL {s.url_acte.strip()}")
+            val_url = s.url_acte.strip().replace('\r', '').replace('\n', '')
+            if val_url:
+                lines.append(f"2 _URL {val_url}")
         if s.reference:
             lines.append(f"1 PUBL {s.reference.strip()}")
 

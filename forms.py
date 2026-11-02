@@ -15,7 +15,10 @@ def valider_url_acte(url):
         return True, ""
     if len(u) > 500:
         return False, "L'URL ne doit pas dépasser 500 caractères."
-    if not (u.startswith('http://') or u.startswith('https://')):
+    if any(c in u for c in ['\r', '\n', '\t', ' ']):
+        return False, "L'URL ne doit pas contenir d'espaces ou de sauts de ligne."
+    u_lower = u.lower()
+    if not (u_lower.startswith('http://') or u_lower.startswith('https://')):
         return False, "L'URL doit commencer par http:// ou https://"
     try:
         parsed = urlparse(u)

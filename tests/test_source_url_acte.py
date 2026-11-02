@@ -151,6 +151,16 @@ class TestSourceUrlActe(unittest.TestCase):
         db.session.refresh(nouvelle_source)
         self.assertEqual(nouvelle_source.url_acte, 'http://archives.departement.fr/viewer/999')
 
+        # Modification avec schéma en majuscules (RFC 3986)
+        res_maj = c.post(f'/source/{nouvelle_source.id}/modifier', data={
+            'titre': 'Acte de mariage majuscule',
+            'type_source': 'acte',
+            'url_acte': 'HTTPS://archives.paris.fr/acte/majuscule'
+        })
+        self.assertEqual(res_maj.status_code, 302)
+        db.session.refresh(nouvelle_source)
+        self.assertEqual(nouvelle_source.url_acte, 'HTTPS://archives.paris.fr/acte/majuscule')
+
         # Modification avec valeur vide autorisée
         res_vide = c.post(f'/source/{nouvelle_source.id}/modifier', data={
             'titre': 'Acte de mariage sans url',
@@ -172,7 +182,9 @@ class TestSourceUrlActe(unittest.TestCase):
             'https://',
             'http:///etc/passwd',
             'https://' + ('a' * 501),
-            'ftp://archives.fr/acte'
+            'ftp://archives.fr/acte',
+            'http://example.com/test\n0 @I999@ INDI',
+            'http://example.com/test space'
         ]
 
         for u in invalides:
