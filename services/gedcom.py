@@ -6,6 +6,7 @@ from gedcom.element.individual import IndividualElement
 from gedcom.parser import Parser
 
 from extensions import db
+from forms import valider_url_acte
 from models import Personne, Source, Union, User
 from services.arbre import creer_arbre_par_defaut, get_or_create_union
 from services.permissions import (
@@ -145,9 +146,15 @@ def parse_and_import_gedcom(filepath, user_id=None, arbre_id=None):
             titre = ''
             reference = ''
             date_consult = ''
+            url_acte = ''
             notes_lines = []
             for child in element.get_child_elements():
                 tag = child.get_tag()
+                if tag in ['_URL', 'URL'] and not url_acte:
+                    url_acte = child.get_value() or ''
+                for sub in child.get_child_elements():
+                    if sub.get_tag() in ['_URL', 'URL'] and not url_acte:
+                        url_acte = sub.get_value() or ''
                 if tag == 'TITL':
                     titre = child.get_value() or ''
                 elif tag == 'PUBL':
@@ -188,11 +195,18 @@ def parse_and_import_gedcom(filepath, user_id=None, arbre_id=None):
                 else:
                     final_notes.append(line)
 
+            url_valide = None
+            if url_acte:
+                ok, _ = valider_url_acte(url_acte)
+                if ok:
+                    url_valide = url_acte.strip() or None
+
             sources_catalog[pointer] = {
                 'titre': titre.strip() or 'Source GEDCOM',
                 'reference': reference.strip() or None,
                 'date_consultation': convert_gedcom_date_to_french(date_consult) if date_consult else None,
-                'notes': '\n'.join(final_notes).strip() or None
+                'notes': '\n'.join(final_notes).strip() or None,
+                'url_acte': url_valide
             }
 
     # 3. Création des Personnes à partir des enregistrements INDI
@@ -323,11 +337,20 @@ def parse_and_import_gedcom(filepath, user_id=None, arbre_id=None):
                         titre=s_data['titre'],
                         reference=s_data['reference'],
                         date_consultation=s_data['date_consultation'],
-                        notes=s_data['notes']
+                        notes=s_data['notes'],
+                        url_acte=s_data.get('url_acte')
                     )
                     db.session.add(s_obj)
                     nb_sources += 1
                 elif sour_val and not sour_val.startswith('@'):
+                    inline_url = None
+                    for sub in child.get_child_elements():
+                        if sub.get_tag() in ['_URL', 'URL'] and not inline_url:
+                            raw_u = (sub.get_value() or '').strip()
+                            if raw_u:
+                                ok, _ = valider_url_acte(raw_u)
+                                if ok:
+                                    inline_url = raw_u
                     s_obj = Source(
                         user_id=user_id,
                         arbre_id=arbre_id,
@@ -335,7 +358,8 @@ def parse_and_import_gedcom(filepath, user_id=None, arbre_id=None):
                         titre=sour_val,
                         reference=None,
                         date_consultation=None,
-                        notes=None
+                        notes=None,
+                        url_acte=inline_url
                     )
                     db.session.add(s_obj)
                     nb_sources += 1
@@ -623,6 +647,8 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False, arbre_id=None):
 
         lines.append(f"0 @S{s.id}@ SOUR")
         lines.append(f"1 TITL {s.titre.strip()}")
+        if s.url_acte:
+            lines.append(f"2 _URL {s.url_acte.strip()}")
         if s.reference:
             lines.append(f"1 PUBL {s.reference.strip()}")
 
