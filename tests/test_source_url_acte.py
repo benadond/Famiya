@@ -293,10 +293,12 @@ class TestSourceUrlActe(unittest.TestCase):
         self.assertNotIn('<script>alert("XSS")</script>', html_pub)
         self.assertIn('&#34;&gt;&lt;script&gt;alert(&#34;XSS&#34;)&lt;/script&gt;', html_pub)
 
-    # 8. GEDCOM : aller-retour avec _URL
+    # 8. GEDCOM : aller-retour avec _URL (niveau 1 et rétrocompatibilité niveau 2)
     def test_gedcom_aller_retour_url(self):
         gedcom_content = generate_gedcom_content(arbre_id=self.arbre.id, user_id=self.owner.id)
-        self.assertIn("2 _URL https://archives.paris.fr/acte/123", gedcom_content)
+        # Vérifie que la balise exportée est au niveau 1
+        self.assertIn("1 _URL https://archives.paris.fr/acte/123", gedcom_content)
+        self.assertNotIn("2 _URL", gedcom_content)
 
         # Import dans un nouvel arbre/utilisateur
         dest_user = self.creer_user('dest')
@@ -319,6 +321,41 @@ class TestSourceUrlActe(unittest.TestCase):
         src_imported = Source.query.filter_by(arbre_id=dest_arbre.id).first()
         self.assertIsNotNone(src_imported)
         self.assertEqual(src_imported.url_acte, "https://archives.paris.fr/acte/123")
+
+        # Rétrocompatibilité : un fichier avec l'ancien « 2 _URL » s'importe toujours
+        ged_legacy = """0 HEAD
+1 GEDC
+2 VERS 5.5.1
+1 CHAR UTF-8
+0 @I1@ INDI
+1 NAME Marie /Martin/
+1 SEX F
+1 SOUR @S1@
+0 @S1@ SOUR
+1 TITL Source legacy
+2 _URL https://archives.paris.fr/acte/legacy
+0 TRLR
+"""
+        legacy_user = self.creer_user('dest_legacy')
+        legacy_arbre = Arbre(nom="Arbre Legacy", proprietaire_id=legacy_user.id)
+        db.session.add(legacy_arbre)
+        db.session.flush()
+        db.session.add(ArbreMembre(arbre_id=legacy_arbre.id, user_id=legacy_user.id, role='proprietaire'))
+        db.session.commit()
+
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".ged", delete=False, encoding="utf-8") as f:
+            f.write(ged_legacy)
+            fpath_leg = f.name
+
+        try:
+            parse_and_import_gedcom(fpath_leg, user_id=legacy_user.id, arbre_id=legacy_arbre.id)
+        finally:
+            if os.path.exists(fpath_leg):
+                os.remove(fpath_leg)
+
+        src_legacy = Source.query.filter_by(arbre_id=legacy_arbre.id).first()
+        self.assertIsNotNone(src_legacy)
+        self.assertEqual(src_legacy.url_acte, "https://archives.paris.fr/acte/legacy")
 
     # 9. GEDCOM : import avec _URL invalide ignoré
     def test_gedcom_import_url_invalide_ignoree(self):

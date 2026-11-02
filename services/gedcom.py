@@ -650,7 +650,7 @@ def generate_gedcom_content(user_id=None, masquer_vivants=False, arbre_id=None):
         if s.url_acte:
             val_url = s.url_acte.strip().replace('\r', '').replace('\n', '')
             if val_url:
-                lines.append(f"2 _URL {val_url}")
+                lines.append(f"1 _URL {val_url}")
         if s.reference:
             lines.append(f"1 PUBL {s.reference.strip()}")
 
