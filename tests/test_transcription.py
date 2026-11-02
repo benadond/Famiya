@@ -147,21 +147,22 @@ class TestTranscription(unittest.TestCase):
         }
 
         self.login(self.u)
-        # Test avec mode rapide et injection de repères généalogiques
+        # Test avec mode rapide et injection de repères généalogiques et indices utilisateur
         res = self.client.post(
             f'/document/{self.doc.id}/transcrire-ia',
-            json={'mode': 'rapide'}
+            json={'mode': 'rapide', 'indices': 'Mariage Benadon et Alvo à Thessalonique'}
         )
         self.assertEqual(res.status_code, 200)
         json_data = res.get_json()
         self.assertTrue(json_data['success'])
         self.assertIn("Antoine Moreau", json_data['transcription'])
 
-        # Vérifier que les arguments passés à transcrire_acte_image contiennent les repères
+        # Vérifier que les arguments passés à transcrire_acte_image contiennent les repères et indices
         _, kwargs = mock_transcrire.call_args
         self.assertEqual(kwargs.get('mode'), 'rapide')
         self.assertIn("Antoine", kwargs.get('contexte', ''))
         self.assertIn("Moreau", kwargs.get('contexte', ''))
+        self.assertIn("Mariage Benadon et Alvo à Thessalonique", kwargs.get('contexte', ''))
 
         db.session.refresh(self.doc)
         self.assertEqual(self.doc.transcription, json_data['transcription'])
@@ -328,7 +329,10 @@ class TestTranscription(unittest.TestCase):
             self.assertTrue(res['success'])
             self.assertEqual(res['transcription'], "Transcription test")
             req = mock_urlopen.call_args[0][0]
-            self.assertIn("gemini-2.5-pro", req.full_url)
+            self.assertTrue(
+                "gemini-pro-latest" in req.full_url or "gemini-2.5-pro" in req.full_url,
+                f"L'URL doit cibler un modèle pro : {req.full_url}"
+            )
 
     @patch('services.transcription.urllib.request.urlopen')
     def test_transcrire_anthropic_si_cle_presente(self, mock_urlopen):

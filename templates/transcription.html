@@ -562,6 +562,17 @@
                             <span id="aiBtnText">✨ Déchiffrer par IA</span>
                         </button>
                     </div>
+                    <div style="width: 100%; margin-top: 0.6rem; padding-top: 0.6rem; border-top: 1px dashed rgba(56, 189, 248, 0.2); display: flex; flex-direction: column; gap: 0.3rem;">
+                        <label for="aiIndicesInput" style="font-size: 0.8rem; color: #94a3b8; display: flex; align-items: center; gap: 0.4rem;">
+                            <span>💡 <strong>Indices / repères pour guider l'IA (optionnel) :</strong></span>
+                        </label>
+                        <input type="text" id="aiIndicesInput"
+                               placeholder="Ex. Mariage Joseph Benadon et Binouta Alvo, parents Isoua & Rachel, Avram & Ricoula Alvo..."
+                               style="background: rgba(15, 23, 42, 0.8); border: 1px solid rgba(148, 163, 184, 0.25); color: #f1f5f9; padding: 0.45rem 0.75rem; border-radius: 6px; font-size: 0.82rem; width: 100%; box-sizing: border-box; outline: none;">
+                        <span style="font-size: 0.73rem; color: #64748b;">
+                            Précieux pour orienter le déchiffrage sur des cursives difficiles, noms étrangers ou actes non encore rattachés.
+                        </span>
+                    </div>
                 </div>
                 <div id="aiStatusMsg" class="status-msg"></div>
                 {% endif %}
@@ -698,8 +709,12 @@
             const modeSelect = document.getElementById('aiModeSelect');
             const mode = modeSelect ? modeSelect.value : 'equilibre';
 
+            const indicesInput = document.getElementById('aiIndicesInput');
+            const indices = indicesInput ? indicesInput.value.trim() : '';
+
             btn.disabled = true;
             if (modeSelect) modeSelect.disabled = true;
+            if (indicesInput) indicesInput.disabled = true;
             spinner.style.display = 'inline-block';
             btnText.textContent = "Déchiffrage...";
             statusMsg.style.display = 'block';
@@ -720,7 +735,7 @@
                         'Content-Type': 'application/json',
                         'X-CSRFToken': "{{ csrf_token() }}"
                     },
-                    body: JSON.stringify({ mode: mode })
+                    body: JSON.stringify({ mode: mode, indices: indices })
                 });
 
                 const data = await response.json();
@@ -739,6 +754,7 @@
             } finally {
                 btn.disabled = false;
                 if (modeSelect) modeSelect.disabled = false;
+                if (indicesInput) indicesInput.disabled = false;
                 spinner.style.display = 'none';
                 btnText.textContent = "✨ Relancer le déchiffrage IA";
             }

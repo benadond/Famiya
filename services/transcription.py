@@ -53,19 +53,43 @@ Les actes d'archives sont fréquemment rédigés dans d'autres langues que le fr
      - *γεωργός* = cultivateur / agriculteur
    - **Communautés minoritaires (notamment communauté juive séfarade de Salonique)** :
      - Les noms ladinos / hébreux / séfarades sont transcrits phonétiquement en alphabet grec :
-       - `Μπ` pour **B** (ex. *Μπεναδὸν* = Benadon, *Μπενβενίστε* = Benveniste)
+       - `Μπ` pour **B** (ex. *Μπεναδὸν* = Benadon, *Μπενβενίστε* = Benveniste, *Μπινούτα* = Binouta / Benouta / Bienvenida)
        - `Ντ` pour **D**
        - `Τζ` pour **Dj / J** (ex. *Τζόγια* = Djoya / Joya, de l'espagnol joya = bijou/joyau)
        - `Τσ` pour **Tch / Ch / Ts** (ex. *Λιάτσε / Λιάτση* = Liatsé / Liatchi, *Στρούμτσα* = Strumsa / Stroumtza)
        - `Σ / σ / ς` pour **S** (ex. *Σαραγκούση / Σαραγούση* = Saragoussi, *Στρούμτσα* = Strumsa, *Φάις* = Fais)
        - `Γι` ou `Ἰ` pour **Y / I / J** (ex. *Γιοσέφ* ou *Ἰωσήφ* = Yosef / Joseph, *Ἰακὼβ* = Yakov / Jacob)
        - `ου` pour **ou / u** (ex. *Σαραγκούση*, *Στρούμτσα*)
+     - **Déchiffrage des graphies cursives grecques et pièges fréquents** :
+       - **Ligature abréviative `κ'` ou `ϗ`** : kappa cursif suivi d'une apostrophe ou d'un trait diagonal abréviatif = **καὶ** ("et"). **Ne jamais le confondre avec `ἢ` ("ou") !** (ex. *Μπεναδὸν Ἰσουὰ Γιωσὴφ κ' Μπινούτα* = Benadon Isoua Joseph et Binouta ; *ὁ μὲν τοῦ Ἰσουὰ κ' τῆς Ραχήλ* = d'une part de Isoua et de Rachel ; *Ἀβραὰμ κ' Ρικούλας Ἄλβο* = Avram et de Ricoula Alvo).
+       - **Digraphe cursif `Μπ` majuscule = B** : la graphie cursive forme une grande boucle majuscule M reliée à une boucle p. Dans les noms séfarades :
+         * **`Μπινούτα` = Binouta / Benouta** (prénom féminin judéo-espagnol très populaire à Salonique, diminutif de Bienvenida). **Ne jamais le confondre avec "Mousoula" ni "Moïse" !**
+         * **Patronymes en `Μπεν-` (Ben = fils de)** : très fréquents à Salonique. **`Μπεν-νατὰν` / `Μπεννατὰν` = Ben Natan / Ben Nathan** (souvent coupé par un tiret en bout de ligne : `Μπεν-` puis `νατὰν`). **Ne JAMAIS forcer "Benadon" quand il est écrit `νατὰν` !** Ben Natan et Benadon sont deux familles séfarades distinctes.
+         * Autres patronymes : *Μπενμαγιόρ* = Ben Mayor, *Μπενσουσάν* = Ben Soussan, *Μπενβενίστε* = Benveniste, *Μπενρουμπή* = Benrubi, *Μπεναδόν / Μπεναδὸν* = Benadon.
+       - **Prénom `Σαμπετὰϊ` vs `Σαμουὴλ`** :
+         * **`Σαμπετὰϊ` = Sabetai / Sabbataï / Shabtay** (hébreu שַׁבְּתַאי). Ne JAMAIS le simplifier ou le confondre avec **`Σαμουὴλ` = Samouel / Shemuel**.
+       - **Prénom féminin `Ἐστρέα` (génitif `Ἐστρέας`) = Estreya / Estrea** :
+         * Prénom séfarade omniprésent à Salonique (de l'espagnol *Estrella* = étoile). En écriture cursive, l'enchaînement `Ἐ-σ-τ-ρ-έ-α-ς` forme un bloc manuscrit dense qu'il ne faut **JAMAIS confondre avec un grand Lambda pour inventer "Léa" !**
+       - **Zêta cursif `ζ` vs Phi `φ` : Patronyme `Ραζόν` = Razon** :
+         * En cursive grecque, le **`ζ` (zêta)** descend sous la ligne d'écriture avec une boucle inférieure (comme un z manuscrit latin). Dans les patronymes de Salonique : **`Ραζόν` = Razon**, et **non pas Rafi**.
+       - **Prénom féminin `Ντοντού` (génitif `Ντοντούς`) = Doudou / Dudun** :
+         * Prénom féminin traditionnel judéo-espagnol/turc (signifiant dame/chérie) très courant pour les mères à Thessalonique.
+       - **Kappa `κ` cursif vs Nu `ν` cursif** : la boucle arrondie du `κ` manuscrit ressemble fréquemment à un `ν`. Dans les noms de Salonique :
+         * **`Ρικούλα` (génitif *Ρικούλας*) = Ricoula** (diminutif séfarade classique de *Rica*, très fréquent à Salonique). **Ne pas transcrire "Rinoula" !**
+       - **Transcription des prénoms bibliques et hébraïques en grec** :
+         * **`Ἰσουὰ` / `Ἰησουᾶ` = Isoua / Issoua / Josué / Yehoshua** (forme judéo-espagnole de Yehoshua). **Ne jamais le traduire par "Isaïe"** (qui s'écrit *Ἠσαΐας* en grec).
+         * **`Ἄλβο` = Alvo** (patronyme séfarade d'origine toscane/ibérique très courant à Thessalonique).
      - Filiation et syntaxe patronymique : en grec, le prénom du père apparaît au génitif entre le prénom et le patronyme du sujet (ex. *ὁ Γιοσέφ Λιάτσε Σαραγκούση* = Yosef [fils de] Liatchi Saragoussi ; *Διαμάντω Ἰακὼβ Στρούμτσα* = Diamanto [fille de] Yakov Strumsa). La formule de filiation explicite suit ensuite : *υἱὸς τοῦ...* (fils de...), *θυγατρὸς τοῦ...* (fille de...).
-     - Déclinaison des prénoms féminins : nominatif *ἡ Διαμάντω*, génitif *τῆς Διαμάντως* (ou *Διαμάντης*) = de Diamanto / Diamanté ; nominatif *ἡ Τζόγια*, génitif *τῆς Τζόγιας* = de Djoya.
+     - Déclinaison des prénoms féminins : nominatif *ἡ Διαμάντω*, génitif *τῆς Διαμάντως* (ou *Διαμάντης*) = de Diamanto / Diamanté ; nominatif *ἡ Τζόγια*, génitif *τῆς Τζόγιας* = de Djoya ; nominatif *ἡ Μπινούτα*, génitif *τῆς Μπινούτας*.
      - Religion et nationalité : *Ἑβραῖος / Ἰσραηλίτης* (juif / israélite), *Ἰσραηλιτικοῦ δόγματος* (du culte / dogme israélite), *ὑπήκοος Ἕλλην / Ἑλληνίδος* (sujet/citoyen(ne) grec(que)).
-   - **Mention d'incapacité d'écrire en grec et signatures en Solitréo** :
-     - Formule légale très fréquente au bas des actes pour les minorités : *ὁ δηλώσας ὑπέγραψεν Ἑβραϊστὶ δι' ἄγνοιαν τῶν ἑλληνικῶν γραμμάτων* (le déclarant a signé en hébreu pour cause d'ignorance des lettres grecques) ou *ἀγράμματος* (ne sachant signer).
-     - **Signatures en Solitréo (écriture cursive judéo-espagnole séfarade)** : les Juifs séfarades de Salonique et de l'Empire ottoman signaient traditionnellement en **solitréo** (graphie cursive dérivée de l'alphabet hébreu). **Ne jamais la confondre avec de l'arabe, du turc ou un simple gribouillage**. Noter fidèlement : "Signature en solitréo / hébreu cursif" et translittérer le nom (ex. *יוסף סרגוסי* = Yosef Saragoussi).
+   - **Mention d'incapacité d'écrire en grec et signatures autographes (Solitréo / Latin / Grec)** :
+     - Formule légale fréquente : *ὁ δηλώσας ὑπέγραψεν Ἑβραϊστὶ δι' ἄγνοιαν τῶν ἑλληνικῶν γραμμάτων* (a signé en hébreu pour ignorance des lettres grecques) ou *ἀγράμματος*.
+     - **Signatures en alphabet latin / français** : nombreux habitants lettrés (élèves de l'Alliance Israélite Universelle à Salonique) signent en caractères latins (ex. *Joseph I. Benadon*, *Joseph Broudo*). Recoupe immédiatement la lecture du corps de l'acte avec ces signatures autographes !
+     - **Signatures en Solitréo (hébreu cursif séfarade)** : les signataires (l'épouse, le mari, les témoins, le rabbin) signent **leur propre prénom et nom** (ex. `בינוטה אלבו` = Binouta Alvo, `יוסף ישוע בנאדון` = Joseph Isoua Benadon, `מרדכי דוד חיים` = Mordekhaï David Haïm). **Interdiction formelle d'inventer des vœux pieux ou formules génériques comme "Mazal Tov" (מזל טוב)** : c'est toujours une signature d'identité !
+     - **Thésaurus onomastique séfarade de Thessalonique (repères indispensables)** :
+       - *Prénoms féminins* : Estreya / Estrea (Ἐστρέα), Binouta / Benouta (Bienvenida), Ricoula / Rica, Oro, Sultana / Sol, Djoya / Joya, Diamante / Diamanto, Rachel / Rahel, Mazaltov / Mazalto, Luna, Allegra, Clara, Reina, Bulisa, Sarina, Esther, Doudou / Dudun (Ντοντού), Bohora...
+       - *Prénoms masculins* : Aron / Aaron (Ἀρών), Sabetai / Sabbataï / Shabtay (Σαμπετὰϊ), Shemuel / Samouel (Σαμουήλ), Isoua / Josué / Yehoshua, Joseph / Yossef, Avram / Abraham, Isaac / Ishak, Jacob / Yakov, Moïse / Moshe, Salomon / Shlomo, Haim, Mordehai / Mordoche, Nissim, Barouh, Vital, David, Elie / Elia, Merkado, Bohor...
+       - *Patronymes* : Ben Natan (Μπεν-νατὰν), Razon (Ραζόν), Benadon (Μπεναδόν), Alvo (Ἄλβο), Modiano, Broudo, Allatini, Benveniste, Ben Mayor, Ben Soussan, Carasso, Covo, Florentin, Gattegno, Hassid, Molho, Nahmias, Navarro, Pardo, Saltiel, Saragoussi, Strumsa, Saporta, Torres, Uziel...
    - **Modèle de référence d'acte grec (étalon de transcription et traduction)** :
      - *Exemple type (Mariage à Thessalonique en 1926)* :
        - **Grec original** : *Ἐν Θεσ/νίκῃ ... τὴν πρώτην τοῦ μηνὸς Δεκεμβρίου τοῦ χιλιοστοῦ ἐννεακοσιοστοῦ εἰκοστοῦ ἕκτου ἔτους, ἡμέραν Τετάρτην καὶ ὥραν ἑνδεκάτην π. μεσημβρίᾳ καὶ ἐν τῷ Ληξιαρχικῷ καταστήματι κειμένῳ ἐν τῷ Διοικητηρίῳ ... ἐνεφανίσθη ὁ Γιοσέφ Λιάτσε Σαραγκούση, ἡλικίας ἐτῶν 36, ἐπαγγέλματος ξυλουργοῦ καὶ θρησκεύματος Ἑβραῖος, ὑπήκοος Ἕλλην, γεννηθεὶς ἐν Θεσ/νίκῃ καὶ κάτοικος Θεσ/νίκης, υἱὸς τοῦ Λιάτσε Σαραγκούση, ἐπαγγέλματος καπνεργάτου, κατοίκου Θεσ/νίκης, καὶ τῆς Διαμάντως, ἐπαγγέλματος οἰκοκυρᾶς ... καὶ ἐδήλωσεν ὅτι τὴν πρώτην τοῦ μηνὸς Δεκεμβρίου [1926] ἡμέραν Τετάρτην καὶ ὥραν ἑβδόμην μ. μεσημβρίᾳ συνῆλθεν εἰς πρῶτον γάμον καθ' ὅλους τοὺς τύπους τοῦ Ἰσραηλιτικοῦ δόγματος μετὰ τῆς εἰς πρῶτον γάμον συνερχομένης Διαμάντως Ἰακὼβ Στρούμτσα, ἐτῶν 28, γεννηθείσης ἐν Θεσ/νίκῃ, θρησκεύματος Ἰσραηλίτιδος, ἐπαγγέλματος οἰκοκυρᾶς, ὑπηκόου Ἑλληνίδος ... θυγατρὸς τοῦ Ἰακὼβ Στρούμτσα, ἐπαγγέλματος οἰνοπώλου, καὶ τῆς Τζόγιας, ἐπαγγέλματος οἰκοκυρᾶς ... τελεσθέντος τοῦ μυστηρίου ὑπὸ τοῦ ραββίνου Σαμ Φάις. Ἐφ' ᾧ συνετάγη ἡ παροῦσα ... ὁ δηλώσας ὑπέγραψεν Ἑβραϊστὶ δι' ἄγνοιαν τῶν ἑλληνικῶν γραμμάτων. [Signature solitréo : יוסף סרגוסי]*
@@ -74,11 +98,12 @@ Les actes d'archives sont fréquemment rédigés dans d'autres langues que le fr
 
 ### Règles impératives de déchiffrage (Zéro hallucination) :
 1. **Détection préalable de la langue et de l'écriture** : Détermine d'abord formellement la langue réelle du texte et son style d'écriture. Ne présume jamais par défaut qu'un acte est en français.
-2. **Interdiction absolue d'inventer des mots ou patronymes** :
+2. **Interdiction absolue d'inventer des mots ou patronymes (Zéro hallucination)** :
    - Ne crée aucun mot imaginaire ou phonétiquement absurde.
-   - Appuie-toi sur les formules légales et religieuses stéréotypées de l'époque et de la langue.
-   - Recoupe systématiquement le texte avec les **signatures au bas de l'acte** et les **mentions marginales**, qui sont souvent tracées plus lisiblement ou dans un autre alphabet et donnent la graphie exacte des noms.
-   - Si une lettre ou un mot reste incertain ou lacunaire, note-le rigoureusement entre crochets : `[mot?]`, `[nom?]`, ou `[illisible]`.
+   - Appuie-toi sur les formules légales et religieuses stéréotypées de l'époque et de la langue (ex. formulaire imprimé d'état civil grec en katharévousa).
+   - Distingue soigneusement le texte imprimé prévisible (titres, en-têtes) des parties manuscrites ajoutées à la plume (noms, dates, âges, filiation).
+   - Recoupe systématiquement le texte avec les **signatures au bas de l'acte** et les **mentions marginales**, qui sont souvent tracées plus lisiblement ou dans un autre alphabet (latin, français) et donnent la graphie exacte des noms.
+   - Si une lettre ou un mot reste incertain ou lacunaire, note-le rigoureusement entre crochets : `[mot?]`, `[nom?]`, ou `[illisible]`. Il est infiniment plus précieux pour un généalogiste d'avoir une incertitude honnête entre crochets qu'une hallucination d'un faux nom.
 
 ---
 
@@ -249,30 +274,40 @@ def _transcrire_via_gemini(api_key, raw_bytes, mimetype, contexte, mode):
     # Un plafond généreux évite toute troncature prématurée avant les sections 2, 3, 4 et 5.
     max_output_tokens = 16384 if mode == 'approfondi' else 8192
 
-    # Choix du modèle : gemini-2.5-pro en approfondi pour Kurrentschrift/Latin/Grec ancien, sinon gemini-2.5-flash
+    # Choix du modèle : gemini-pro-latest en approfondi pour Kurrentschrift/Latin/Grec, sinon gemini-flash-latest
     custom_model = os.environ.get('GEMINI_MODEL')
     if custom_model:
         model_name = custom_model
     elif mode == 'approfondi':
-        model_name = 'gemini-2.5-pro'
+        model_name = 'gemini-pro-latest'
     else:
-        model_name = 'gemini-2.5-flash'
+        model_name = 'gemini-flash-latest'
 
-    payload = {
-        'system_instruction': {
-            'parts': [{'text': PALEOGRAPHIE_SYSTEM_PROMPT}]
-        },
-        'contents': [{
-            'parts': user_parts
-        }],
-        'generationConfig': {
-            'temperature': 0.1,
-            'maxOutputTokens': max_output_tokens,
-            'thinkingConfig': {'thinkingBudget': thinking_budget},
-        },
-    }
+    # Pour les modèles Pro, Google impose un thinking budget actif (> 0)
+    if 'pro' in model_name and thinking_budget <= 0:
+        thinking_budget = 1024
 
     def _call(target):
+        gen_cfg = {
+            'temperature': 0.1,
+            'maxOutputTokens': max_output_tokens,
+        }
+        # Si le modèle ciblé est pro, s'assurer que thinkingBudget est > 0
+        t_budget = thinking_budget
+        if 'pro' in target and t_budget <= 0:
+            t_budget = 1024
+        gen_cfg['thinkingConfig'] = {'thinkingBudget': t_budget}
+
+        payload = {
+            'system_instruction': {
+                'parts': [{'text': PALEOGRAPHIE_SYSTEM_PROMPT}]
+            },
+            'contents': [{
+                'parts': user_parts
+            }],
+            'generationConfig': gen_cfg,
+        }
+
         url = f'https://generativelanguage.googleapis.com/v1beta/models/{target}:generateContent'
         req = urllib.request.Request(
             url,
@@ -288,11 +323,8 @@ def _transcrire_via_gemini(api_key, raw_bytes, mimetype, contexte, mode):
     try:
         data = _call(model_name)
     except urllib.error.HTTPError as err:
-        if err.code == 404 and model_name != 'gemini-2.5-flash':
-            try:
-                data = _call('gemini-2.5-flash')
-            except urllib.error.HTTPError:
-                data = _call('gemini-flash-latest')
+        if err.code == 404 and model_name != 'gemini-flash-latest':
+            data = _call('gemini-flash-latest')
         else:
             raise
 

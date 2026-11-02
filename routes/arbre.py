@@ -913,10 +913,15 @@ def register_routes(app):
         if not peut(current_user, arbre, 'modification'):
             return jsonify({'success': False, 'error': "Vous n'avez pas le droit de modifier cet arbre."}), 403
 
-        mode = (request.get_json(silent=True) or {}).get('mode', 'equilibre')
+        req_data = request.get_json(silent=True) or {}
+        mode = req_data.get('mode', 'equilibre')
+        user_indices = (req_data.get('indices') or '').strip()
 
         # Repères généalogiques pour enrichir et fiabiliser la transcription
         contexte_parts = []
+        if user_indices:
+            contexte_parts.append(f"Indices / repères saisis par l'utilisateur : {user_indices}")
+
         source = doc.source
         personne = source.personne if source and source.personne_id and source.personne_id > 0 else None
         if personne:
@@ -929,13 +934,15 @@ def register_routes(app):
                 contexte_parts.append(f"Père : {personne.pere.nom} {personne.pere.prenom}")
             if personne.mere:
                 contexte_parts.append(f"Mère : {personne.mere.nom} {personne.mere.prenom}")
+            for u in getattr(personne, 'unions', []):
+                conjoint = u.conjoint_de(personne)
+                if conjoint:
+                    contexte_parts.append(f"Conjoint(e) dans l'arbre : {conjoint.nom} {conjoint.prenom}")
         if source:
             if source.titre:
                 contexte_parts.append(f"Titre de l'acte : {source.titre}")
             if source.reference:
                 contexte_parts.append(f"Cote / registre d'archives : {source.reference}")
-        if doc.nom_original:
-            contexte_parts.append(f"Nom de fichier : {doc.nom_original}")
 
         contexte = "\n".join(contexte_parts) if contexte_parts else None
 
