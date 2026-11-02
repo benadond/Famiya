@@ -102,3 +102,11 @@ def appliquer_migrations():
         db.session.commit()
     except Exception:
         db.session.rollback()
+
+    try:
+        source_columns = {row[1] for row in db.session.execute(text('PRAGMA table_info("source")'))}
+        if 'url_acte' not in source_columns:
+            db.session.execute(text("ALTER TABLE source ADD COLUMN url_acte VARCHAR(500)"))
+            db.session.commit()
+    except Exception:
+        db.session.rollback()

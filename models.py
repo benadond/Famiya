@@ -372,6 +372,7 @@ class Source(db.Model):
     reference = db.Column(db.String(255), nullable=True)
     date_consultation = db.Column(db.String(100), nullable=True)
     notes = db.Column(db.Text, nullable=True)
+    url_acte = db.Column(db.String(500), nullable=True)
     created_at = db.Column(db.DateTime, default=utcnow)
 
     personne = db.relationship('Personne', backref=db.backref('sources', cascade='all, delete-orphan', lazy=True))
