@@ -1,7 +1,29 @@
+from urllib.parse import urlparse
+
 from flask_wtf import FlaskForm
 from flask_wtf.file import FileField, FileRequired, FileAllowed
 from wtforms import StringField, SelectField, TextAreaField, SubmitField, PasswordField, BooleanField
-from wtforms.validators import DataRequired, Optional, Email, Length, EqualTo
+from wtforms.validators import DataRequired, Optional, Email, Length, EqualTo, ValidationError
+
+
+def valider_url_acte(url):
+    """Valide une URL d'acte en ligne : commence par http:// ou https://, longueur <= 500, hôte non vide."""
+    if not url:
+        return True, ""
+    u = str(url).strip()
+    if not u:
+        return True, ""
+    if len(u) > 500:
+        return False, "L'URL ne doit pas dépasser 500 caractères."
+    if not (u.startswith('http://') or u.startswith('https://')):
+        return False, "L'URL doit commencer par http:// ou https://"
+    try:
+        parsed = urlparse(u)
+        if not parsed.netloc or not parsed.netloc.strip():
+            return False, "L'URL doit comporter un nom d'hôte valide."
+    except Exception:
+        return False, "L'URL est invalide."
+    return True, ""
 
 class InscriptionForm(FlaskForm):
     nom_affichage = StringField("Nom d'affichage", validators=[DataRequired(message="Le nom d'affichage est obligatoire."), Length(min=2, max=100)])
@@ -100,8 +122,14 @@ class SourceForm(FlaskForm):
     reference = StringField('Référence / Cote / URL', validators=[Optional()])
     date_consultation = StringField('Date de consultation (ex: 12/04/2026)', validators=[Optional()])
     notes = TextAreaField('Notes & Extrait de la source', validators=[Optional()])
-    
+    url_acte = StringField('Lien vers l\'acte en ligne (optionnel)', validators=[Optional(), Length(max=500, message="L'URL ne doit pas dépasser 500 caractères.")])
+
     submit = SubmitField('Enregistrer la source')
+
+    def validate_url_acte(self, field):
+        valide, message = valider_url_acte(field.data)
+        if not valide:
+            raise ValidationError(message)
 
 
 class DocumentForm(FlaskForm):

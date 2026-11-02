@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ajouter une source - Famiya</title>
+    <title>{{ 'Modifier la source' if source is defined and source else 'Ajouter une source' }} - Famiya</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32x32.png') }}">
     <link rel="icon" type="image/png" sizes="16x16" href="{{ url_for('static', filename='img/favicon-16x16.png') }}">
@@ -11,7 +11,7 @@
 </head>
 <body>
     <div class="container container-medium">
-        {% set page_subtitle = 'Ajouter une source pour ' ~ personne.prenom ~ ' ' ~ personne.nom %}
+        {% set page_subtitle = ('Modifier la source' if source is defined and source else 'Ajouter une source') ~ ' pour ' ~ personne.prenom ~ ' ' ~ personne.nom %}
         {% include 'header.html' %}
 
         <form method="POST" class="card-details form-container">
@@ -40,6 +40,14 @@
                     {{ form.date_consultation.label }}
                     {{ form.date_consultation(class="form-control") }}
                 </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.url_acte.label }}
+                {{ form.url_acte(class="form-control", placeholder="https://...") }}
+                {% for error in form.url_acte.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
             </div>
 
             <div class="form-group">

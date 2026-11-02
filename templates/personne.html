@@ -281,6 +281,10 @@
                                         <br>
                                         <span class="text-muted" style="margin-left: 0.5rem;">🔗 Ref/Cote : {{ s.reference }}</span>
                                     {% endif %}
+                                    {% if s.url_acte %}
+                                        <br>
+                                        <span style="margin-left: 0.5rem;">🌐 <a href="{{ s.url_acte }}" target="_blank" rel="noopener noreferrer" class="btn-link">Voir l'acte en ligne</a></span>
+                                    {% endif %}
                                     {% if s.date_consultation %}
                                         <br>
                                         <span class="text-muted" style="margin-left: 0.5rem;">🗓️ Consulté le : {{ s.date_consultation }}</span>
@@ -293,12 +297,17 @@
                                         👤 Ajoutée par <strong>{{ s.user.nom_affichage if s.user else 'Inconnu' }}</strong>{% if s.created_at %} le {{ s.created_at.strftime('%d/%m/%Y') }}{% endif %}
                                     </div>
                                 </div>
+                                <div style="display: flex; gap: 0.35rem; align-items: center;">
+                                {% if not admin_view_user and peut('modification') %}
+                                <a href="/source/{{ s.id }}/modifier" class="btn btn-secondary" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;">Modifier</a>
+                                {% endif %}
                                 {% if not admin_view_user and peut('suppression') %}
                                 <form method="POST" action="/source/{{ s.id }}/supprimer" style="display: inline;" onsubmit="return confirm('Êtes-vous sûr de vouloir supprimer cette source ?');">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                     <button type="submit" class="btn btn-danger" style="font-size: 0.75rem; padding: 0.25rem 0.5rem;">Supprimer la source</button>
                                 </form>
                                 {% endif %}
+                                </div>
                             </div>
 
                             <!-- Liste des documents rattachés à cette source -->

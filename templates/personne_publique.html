@@ -96,6 +96,10 @@
                                     <br>
                                     <span class="text-muted" style="margin-left: 0.5rem;">🔗 Ref/Cote : {{ s.reference }}</span>
                                 {% endif %}
+                                {% if s.url_acte %}
+                                    <br>
+                                    <span style="margin-left: 0.5rem;">🌐 <a href="{{ s.url_acte }}" target="_blank" rel="noopener noreferrer" class="btn-link">Voir l'acte en ligne</a></span>
+                                {% endif %}
                                 {% if s.date_consultation %}
                                     <br>
                                     <span class="text-muted" style="margin-left: 0.5rem;">🗓️ Consulté le : {{ s.date_consultation }}</span>

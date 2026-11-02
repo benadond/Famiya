@@ -694,6 +694,7 @@ def register_routes(app):
         form = SourceForm()
 
         if form.validate_on_submit():
+            url_val = (form.url_acte.data or '').strip() or None
             source = Source(
                 user_id=current_user.id,
                 arbre_id=arbre.id,
@@ -703,6 +704,7 @@ def register_routes(app):
                 reference=form.reference.data,
                 date_consultation=form.date_consultation.data,
                 notes=form.notes.data,
+                url_acte=url_val,
                 created_at=utcnow()
             )
             db.session.add(source)
@@ -710,6 +712,30 @@ def register_routes(app):
             return redirect(url_for('fiche_personne', id=personne.id))
 
         return render_template('source_form.html', form=form, personne=personne)
+
+    # Route : Modifier une source
+    @app.route('/source/<int:id>/modifier', methods=['GET', 'POST'])
+    @login_required
+    def modifier_source(id):
+        arbre = arbre_courant()
+        if not arbre:
+            abort(404)
+        source = Source.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
+        if not peut(current_user, arbre, 'modification'):
+            abort(403)
+        form = SourceForm(obj=source)
+
+        if form.validate_on_submit():
+            source.titre = form.titre.data
+            source.type_source = form.type_source.data
+            source.reference = form.reference.data
+            source.date_consultation = form.date_consultation.data
+            source.notes = form.notes.data
+            source.url_acte = (form.url_acte.data or '').strip() or None
+            db.session.commit()
+            return redirect(url_for('fiche_personne', id=source.personne_id))
+
+        return render_template('source_form.html', form=form, personne=source.personne, source=source)
 
     # Route : Supprimer une source
     @app.route('/source/<int:source_id>/supprimer', methods=['POST'])
