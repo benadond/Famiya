@@ -103,7 +103,7 @@ def register_routes(app):
         if not peut(current_user, arbre, 'lecture'):
             abort(403)
         my_person = Personne.query.filter_by(id=my_person_id, arbre_id=arbre.id).first_or_404()
-        other_person = Personne.query.get_or_404(other_person_id)
+        other_person = db.get_or_404(Personne, other_person_id)
 
         if other_person.arbre_id == arbre.id or not other_person.arbre or not other_person.arbre.proprietaire or not other_person.arbre.proprietaire.partage_correspondances:
             flash("Cet arbre ne participe pas au partage des correspondances.", "danger")
@@ -212,7 +212,7 @@ def register_routes(app):
             flash("Personne non trouvée dans votre arbre.", "danger")
             return redirect(url_for('correspondances'))
 
-        other_person = Personne.query.get(other_person_id)
+        other_person = db.session.get(Personne, other_person_id)
         if not other_person or other_person.arbre_id == arbre.id or not other_person.arbre or not other_person.arbre.proprietaire.partage_correspondances:
             flash("Accès non autorisé aux données de l'autre arbre.", "danger")
             return redirect(url_for('correspondances'))
@@ -252,7 +252,7 @@ def register_routes(app):
             flash("Personne non trouvée dans votre arbre.", "danger")
             return redirect(url_for('correspondances'))
 
-        target_parent = Personne.query.get(target_parent_id)
+        target_parent = db.session.get(Personne, target_parent_id)
         if not target_parent or target_parent.arbre_id == arbre.id or not target_parent.arbre or not target_parent.arbre.proprietaire.partage_correspondances:
             flash("Accès non autorisé aux données de l'autre arbre.", "danger")
             return redirect(url_for('correspondances'))
@@ -378,7 +378,7 @@ def register_routes(app):
             abort(404)
         if not peut(current_user, arbre, 'modification'):
             abort(403)
-        rejet = ValeurRejetee.query.get_or_404(id)
+        rejet = db.get_or_404(ValeurRejetee, id)
         if not rejet.personne or rejet.personne.arbre_id != arbre.id:
             abort(404)
         p_id = rejet.personne_id
@@ -556,7 +556,7 @@ def register_routes(app):
                               'date_deces', 'lieu_deces', 'notes', 'photo', 'union_parentale_id']
 
             remove_id = remove_data.get('id')
-            existing = Personne.query.get(remove_id) if remove_id else None
+            existing = db.session.get(Personne, remove_id) if remove_id else None
 
             if existing:
                 restored_p = Personne(user_id=current_user.id, arbre_id=arbre.id)

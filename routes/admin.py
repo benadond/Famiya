@@ -32,7 +32,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_user_tree(user_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
         arbre_id = arbre_id_pour_user_id(target_user.id)
         personne_id = request.args.get('id', type=int)
 
@@ -67,7 +67,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_user_personnes(user_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
         personnes = Personne.query.filter_by(arbre_id=arbre_id_pour_user_id(target_user.id)).order_by(Personne.nom, Personne.prenom).all()
         return render_template('personnes.html', personnes=personnes, admin_view_user=target_user)
 
@@ -75,7 +75,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_user_export_gedcom(user_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
         masquer_vivants = request.args.get('masquer_vivants') in ['1', 'true', 'True', 'on']
         gedcom_data = generate_gedcom_content(user_id=target_user.id, masquer_vivants=masquer_vivants)
         filename = datetime.now().strftime(f'famiya-user{target_user.id}-%Y-%m-%d.ged')
@@ -89,7 +89,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_user_personne_detail(user_id, personne_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
         personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre_id_pour_user_id(target_user.id)).first_or_404()
         return render_template('personne.html', personne=personne, admin_view_user=target_user)
 
@@ -97,7 +97,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_supprimer_user(user_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
 
         if target_user.id == current_user.id:
             flash("Action impossible : vous ne pouvez pas supprimer votre propre compte administrateur.", "danger")
@@ -133,7 +133,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_vider_user_tree(user_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
         arbre_id = arbre_id_pour_user_id(target_user.id)
 
         user_sources = Source.query.filter_by(arbre_id=arbre_id).all()
@@ -161,7 +161,7 @@ def register_routes(app):
     @login_required
     @admin_required
     def admin_toggle_admin_user(user_id):
-        target_user = User.query.get_or_404(user_id)
+        target_user = db.get_or_404(User, user_id)
 
         if target_user.id == current_user.id:
             flash("Action impossible : vous ne pouvez pas modifier votre propre rôle admin.", "danger")

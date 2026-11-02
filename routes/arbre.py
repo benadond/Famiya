@@ -179,7 +179,7 @@ def register_routes(app):
 
         if personne_id:
             if current_user.is_admin:
-                personne = Personne.query.get(personne_id)
+                personne = db.session.get(Personne, personne_id)
                 if personne and personne.user_id != current_user.id:
                     return redirect(url_for('admin_user_tree', user_id=personne.user_id, id=personne.id))
             personne = Personne.query.filter_by(id=personne_id, arbre_id=arbre.id).first_or_404()
@@ -285,7 +285,7 @@ def register_routes(app):
         if not arbre:
             abort(404)
         if current_user.is_admin:
-            personne = Personne.query.get_or_404(id)
+            personne = db.get_or_404(Personne, id)
             if personne.user_id != current_user.id:
                 return redirect(url_for('admin_user_personne_detail', user_id=personne.user_id, personne_id=personne.id))
             return render_template('personne.html', personne=personne)

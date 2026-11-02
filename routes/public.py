@@ -4,6 +4,7 @@ from flask import (
     abort, flash, jsonify, redirect, render_template, request,
     send_from_directory, url_for,
 )
+from extensions import db
 from models import Arbre, Personne, User
 from routes.arbre import build_family_tree_data
 from services.permissions import should_anonymize_person_for_public
@@ -21,7 +22,7 @@ def build_public_family_tree_data(target_person, gen_haut=2, gen_bas=2):
     # Anonymiser strictement côté serveur les personnes masquées / protégées
     public_tree = []
     for p_data in raw_tree:
-        p_obj = Personne.query.get(p_data['id'])
+        p_obj = db.session.get(Personne, p_data['id'])
         if p_obj and should_anonymize_person_for_public(p_obj):
             anonymized_p = {
                 'id': p_data['id'],
@@ -104,7 +105,7 @@ def register_routes(app):
 
     @app.route('/arbre/public/personne/<int:id>')
     def fiche_publique(id):
-        personne = Personne.query.get_or_404(id)
+        personne = db.get_or_404(Personne, id)
         if should_anonymize_person_for_public(personne):
             abort(403)
         # Les proches masqués ne sont ni nommés ni liés : le gabarit teste chacun avec ce même contrôle.
@@ -120,7 +121,7 @@ def register_routes(app):
             flash("Aucune personne spécifiée pour la consultation publique.", "warning")
             return redirect(url_for('recherche_publique'))
 
-        personne = Personne.query.get(personne_id)
+        personne = db.session.get(Personne, personne_id)
 
         # Sécurité stricte : Vérifier que le propriétaire de l'arbre autorise le partage public et n'a pas rendu tout son arbre privé
         if not personne or not personne.arbre or not personne.arbre.proprietaire.partage_correspondances or getattr(personne.arbre.proprietaire, 'arbre_tout_prive', False):
@@ -164,7 +165,7 @@ def register_routes(app):
         if not personne_id:
             return jsonify({'error': 'ID personne requis', 'tree_persons': []}), 400
 
-        personne = Personne.query.get(personne_id)
+        personne = db.session.get(Personne, personne_id)
 
         # Sécurité stricte : rejet si l'arbre n'est pas partagé publiquement ou rendu totalement privé
         if not personne or not personne.arbre or not personne.arbre.proprietaire.partage_correspondances or getattr(personne.arbre.proprietaire, 'arbre_tout_prive', False):
