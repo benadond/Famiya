@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from flask import abort, flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required
@@ -135,7 +135,7 @@ def register_routes(app):
 
         if request.method == 'POST':
             # UPDATE conditionnel : deux acceptations simultanées ne peuvent pas toutes deux réussir.
-            maintenant = datetime.utcnow()
+            maintenant = datetime.now(timezone.utc).replace(tzinfo=None)
             pris = Invitation.query.filter(
                 Invitation.id == invitation.id, Invitation.utilisee_par_id.is_(None),
                 Invitation.revoquee.is_(False), Invitation.expire_le > maintenant,

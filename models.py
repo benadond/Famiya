@@ -1,6 +1,6 @@
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from flask_login import UserMixin
 from sqlalchemy import event
@@ -8,6 +8,10 @@ from sqlalchemy.orm import Session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from extensions import db
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 # Modèle Utilisateur
@@ -24,7 +28,7 @@ class User(db.Model, UserMixin):
     mode_confidentialite = db.Column(db.String(30), default='prive', nullable=False)
     confidentialite_arbre = db.Column(db.String(30), default='prive', nullable=False)
     is_admin = db.Column(db.Boolean, default=False, nullable=False)
-    date_creation = db.Column(db.DateTime, default=datetime.utcnow)
+    date_creation = db.Column(db.DateTime, default=utcnow)
 
     @property
     def confidentialite_arbre_effective(self):
@@ -68,7 +72,7 @@ class Arbre(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     nom = db.Column(db.String(150), nullable=False)
     proprietaire_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
     proprietaire = db.relationship('User', back_populates='arbres_possedes', foreign_keys=[proprietaire_id])
     membres = db.relationship('ArbreMembre', back_populates='arbre', lazy=True, cascade='all, delete-orphan')
@@ -87,7 +91,7 @@ class ArbreMembre(db.Model):
     arbre_id = db.Column(db.Integer, db.ForeignKey('arbre.id'), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
     role = db.Column(db.String(20), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
     arbre = db.relationship('Arbre', back_populates='membres')
     user = db.relationship('User', back_populates='arbres_membres')
@@ -116,8 +120,8 @@ class Invitation(db.Model):
     role = db.Column(db.String(20), nullable=False)
     token_hash = db.Column(db.String(64), nullable=False, unique=True, index=True)
     cree_par_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    expire_le = db.Column(db.DateTime, default=lambda: datetime.utcnow() + DUREE_INVITATION, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
+    expire_le = db.Column(db.DateTime, default=lambda: utcnow() + DUREE_INVITATION, nullable=False)
     utilisee_par_id = db.Column(db.Integer, db.ForeignKey('user.id'))
     utilisee_le = db.Column(db.DateTime)
     revoquee = db.Column(db.Boolean, default=False, nullable=False)
@@ -132,7 +136,7 @@ class Invitation(db.Model):
 
     @property
     def valide(self):
-        return not self.revoquee and self.utilisee_par_id is None and self.expire_le > datetime.utcnow()
+        return not self.revoquee and self.utilisee_par_id is None and self.expire_le > utcnow()
 
     @classmethod
     def creer(cls, arbre, role, cree_par):
@@ -159,7 +163,7 @@ class Personne(db.Model):
 
     modifie_par_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=True)
     modifie_par = db.relationship('User', foreign_keys=[modifie_par_id])
-    date_modification = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    date_modification = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     nom = db.Column(db.String(100), nullable=False)
     prenom = db.Column(db.String(100), nullable=False)
@@ -326,7 +330,7 @@ class CorrespondanceStatut(db.Model):
     my_person_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
     other_person_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
     statut = db.Column(db.String(20), nullable=False, default='nouveau')  # 'nouveau', 'confirme', 'decline'
-    date_mise_a_jour = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    date_mise_a_jour = db.Column(db.DateTime, default=utcnow, onupdate=utcnow)
 
     user = db.relationship('User', backref='correspondance_statuts')
     arbre = db.relationship('Arbre', back_populates='correspondance_statuts')
@@ -345,7 +349,7 @@ class ValeurRejetee(db.Model):
     personne_id = db.Column(db.Integer, db.ForeignKey('personne.id'), nullable=False, index=True)
     champ = db.Column(db.String(50), nullable=False)
     valeur_rejetee = db.Column(db.String(255), nullable=False)
-    date_rejet = db.Column(db.DateTime, default=datetime.utcnow)
+    date_rejet = db.Column(db.DateTime, default=utcnow)
 
     user = db.relationship('User', backref='valeurs_rejetees')
     personne = db.relationship('Personne', backref='valeurs_rejetees')
@@ -368,7 +372,7 @@ class Source(db.Model):
     reference = db.Column(db.String(255), nullable=True)
     date_consultation = db.Column(db.String(100), nullable=True)
     notes = db.Column(db.Text, nullable=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=utcnow)
 
     personne = db.relationship('Personne', backref=db.backref('sources', cascade='all, delete-orphan', lazy=True))
 
@@ -422,7 +426,7 @@ class FusionHistorique(db.Model):
     user = db.relationship('User', back_populates='fusions')
     arbre = db.relationship('Arbre', back_populates='fusions')
 
-    created_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
+    created_at = db.Column(db.DateTime, default=utcnow, nullable=False)
 
     keep_personne_id = db.Column(db.Integer, nullable=False)
     keep_nom = db.Column(db.String(200), nullable=False)
@@ -439,20 +443,20 @@ class FusionHistorique(db.Model):
         if self.statut is None:
             self.statut = 'active'
         if self.created_at is None:
-            self.created_at = datetime.utcnow()
+            self.created_at = utcnow()
 
     @property
     def est_annulable(self):
         if (self.statut or 'active') != 'active':
             return False
-        c_at = self.created_at or datetime.utcnow()
-        delta = datetime.utcnow() - c_at
+        c_at = self.created_at or utcnow()
+        delta = utcnow() - c_at
         return delta.days <= 30
 
     @property
     def jours_restants(self):
-        c_at = self.created_at or datetime.utcnow()
-        delta = datetime.utcnow() - c_at
+        c_at = self.created_at or utcnow()
+        delta = utcnow() - c_at
         return max(0, 30 - delta.days)
 
     def __repr__(self):

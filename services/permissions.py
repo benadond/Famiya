@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 
 from flask import abort
@@ -77,7 +77,7 @@ def is_personne_contemporaine(personne):
         return False
 
     birth_year = extract_year_from_string(personne.date_naissance)
-    current_year = datetime.utcnow().year
+    current_year = datetime.now(timezone.utc).year
 
     # Pas de date de décès ET (née il y a moins de 80 ans OU date de naissance inconnue) -> masquée
     if birth_year is None:

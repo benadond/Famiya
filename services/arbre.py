@@ -3,7 +3,7 @@ from datetime import datetime
 from flask_login import current_user
 
 from extensions import db
-from models import Arbre, ArbreMembre, Personne, Source, Union, User
+from models import Arbre, ArbreMembre, Personne, Source, Union, User, utcnow
 from services.permissions import arbre_pour_utilisateur
 
 
@@ -182,7 +182,7 @@ def creer_demo_par_defaut():
         lieu_deces="Paris",
         notes="Arrière-grand-père, artisan parisien.",
         modifie_par_id=demo_user.id,
-        date_modification=datetime.utcnow()
+        date_modification=utcnow()
     )
     p0_mere = Personne(
         user_id=demo_user.id,
@@ -200,7 +200,7 @@ def creer_demo_par_defaut():
         lieu_deces="Paris",
         notes="Arrière-grand-mère.",
         modifie_par_id=demo_user.id,
-        date_modification=datetime.utcnow()
+        date_modification=utcnow()
     )
     db.session.add_all([p0_pere, p0_mere])
     db.session.commit()
@@ -234,7 +234,7 @@ def creer_demo_par_defaut():
         notes="Grand-père passionné par le travail du bois.",
         union_parentale_id=u0.id,
         modifie_par_id=demo_user.id,
-        date_modification=datetime.utcnow()
+        date_modification=utcnow()
     )
     p2 = Personne(
         user_id=demo_user.id,
@@ -252,7 +252,7 @@ def creer_demo_par_defaut():
         lieu_deces="Paris",
         notes="A vécu à Bordeaux puis Paris.",
         modifie_par_id=demo_user.id,
-        date_modification=datetime.utcnow()
+        date_modification=utcnow()
     )
 
     db.session.add_all([p1, p2])
@@ -289,7 +289,7 @@ def creer_demo_par_defaut():
         notes="Fils aîné de Jean et Marie Louise.",
         union_parentale_id=u1.id,
         modifie_par_id=demo_user.id,
-        date_modification=datetime.utcnow()
+        date_modification=utcnow()
     )
 
     p4 = Personne(
@@ -309,7 +309,7 @@ def creer_demo_par_defaut():
         notes="Fille de Jean et Marie Louise.",
         union_parentale_id=u1.id,
         modifie_par_id=demo_user.id,
-        date_modification=datetime.utcnow()
+        date_modification=utcnow()
     )
 
     db.session.add_all([p3, p4])
@@ -324,7 +324,7 @@ def creer_demo_par_defaut():
         reference="Archives de Paris - V4E 4512, acte n° 142",
         date_consultation="15/01/2026",
         notes="Acte original conservé aux archives départementales.",
-        created_at=datetime.utcnow()
+        created_at=utcnow()
     )
     s2 = Source(
         user_id=demo_user.id,
@@ -334,7 +334,7 @@ def creer_demo_par_defaut():
         reference="Archives de Loire-Atlantique - 6M 214",
         date_consultation="18/01/2026",
         notes="Famille Martin domiciliée rue de la Fosse.",
-        created_at=datetime.utcnow()
+        created_at=utcnow()
     )
     db.session.add_all([s1, s2])
     db.session.commit()

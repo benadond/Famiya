@@ -14,7 +14,7 @@ from forms import (
     DocumentForm, GedcomImportForm, PersonneForm, SourceForm, UnionForm,
 )
 from models import (
-    CorrespondanceStatut, Document, FusionHistorique, Personne, Source, Union, ValeurRejetee,
+    CorrespondanceStatut, Document, FusionHistorique, Personne, Source, Union, ValeurRejetee, utcnow,
 )
 from services.arbre import get_or_create_union, get_tree_chronology, get_tree_places
 from services.gedcom import generate_gedcom_content, parse_and_import_gedcom
@@ -314,7 +314,7 @@ def register_routes(app):
             if action == 'retirer':
                 personne.union_parentale_id = None
                 personne.modifie_par_id = current_user.id
-                personne.date_modification = datetime.utcnow()
+                personne.date_modification = utcnow()
                 db.session.commit()
                 flash(f"La filiation parentale de {personne.prenom} {personne.nom} a été retirée.", "success")
                 return redirect(url_for('fiche_personne', id=id))
@@ -326,7 +326,7 @@ def register_routes(app):
                     if u:
                         personne.union_parentale_id = u.id
                         personne.modifie_par_id = current_user.id
-                        personne.date_modification = datetime.utcnow()
+                        personne.date_modification = utcnow()
                         db.session.commit()
                         flash(f"{personne.prenom} {personne.nom} est maintenant rattaché(e) à l'union {u.label_couple}.", "success")
                         return redirect(url_for('fiche_personne', id=id))
@@ -346,7 +346,7 @@ def register_routes(app):
                     existing_union = get_or_create_union(pere_id, mere_id, type_u, user_id=current_user.id, arbre_id=arbre.id)
                     personne.union_parentale_id = existing_union.id
                     personne.modifie_par_id = current_user.id
-                    personne.date_modification = datetime.utcnow()
+                    personne.date_modification = utcnow()
                     db.session.commit()
                     flash(f"Union parentale enregistrée. {personne.prenom} {personne.nom} y a été rattaché(e).", "success")
                     return redirect(url_for('fiche_personne', id=id))
@@ -401,7 +401,7 @@ def register_routes(app):
                     )
                     personne.union_parentale_id = new_union.id
                     personne.modifie_par_id = current_user.id
-                    personne.date_modification = datetime.utcnow()
+                    personne.date_modification = utcnow()
                     db.session.commit()
 
                     noms_crees = []
@@ -546,7 +546,7 @@ def register_routes(app):
                 user_id=current_user.id,
                 arbre_id=arbre.id,
                 modifie_par_id=current_user.id,
-                date_modification=datetime.utcnow(),
+                date_modification=utcnow(),
                 nom=form.nom.data,
                 prenom=form.prenom.data,
                 nom_jeune_fille=form.nom_jeune_fille.data,
@@ -610,7 +610,7 @@ def register_routes(app):
             personne.lieu_deces = form.lieu_deces.data
             personne.notes = form.notes.data
             personne.modifie_par_id = current_user.id
-            personne.date_modification = datetime.utcnow()
+            personne.date_modification = utcnow()
             db.session.commit()
             return redirect(url_for('fiche_personne', id=personne.id))
 
@@ -703,7 +703,7 @@ def register_routes(app):
                 reference=form.reference.data,
                 date_consultation=form.date_consultation.data,
                 notes=form.notes.data,
-                created_at=datetime.utcnow()
+                created_at=utcnow()
             )
             db.session.add(source)
             db.session.commit()
@@ -868,7 +868,7 @@ def register_routes(app):
                 user_id=current_user.id,
                 arbre_id=arbre.id,
                 modifie_par_id=current_user.id,
-                date_modification=datetime.utcnow(),
+                date_modification=utcnow(),
                 nom=nom or 'Inconnu',
                 prenom=prenom or 'Inconnu',
                 sexe=sexe,

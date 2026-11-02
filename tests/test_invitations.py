@@ -1,6 +1,6 @@
 import unittest
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import tests.db_isolee  # noqa: F401  (doit précéder l'import de app)
 from flask import g
@@ -142,7 +142,7 @@ class TestInvitations(unittest.TestCase):
     def test_expiration(self):
         invitee = self.creer_user('invitee')
         invitation, token = self.inviter()
-        invitation.expire_le = datetime.utcnow() - timedelta(seconds=1)
+        invitation.expire_le = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=1)
         db.session.commit()
         client = self.client_de(invitee)
         self.assertEqual(client.get(f'/invitation/{token}').status_code, 404)

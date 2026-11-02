@@ -7,7 +7,7 @@ from flask_login import current_user, login_required
 from extensions import db
 from models import (
     Arbre, CorrespondanceStatut, FusionHistorique, Personne, Source, Union,
-    User, ValeurRejetee,
+    User, ValeurRejetee, utcnow,
 )
 from services.arbre import cleanup_duplicate_unions, serialize_personne
 from services.permissions import arbre_courant, arbre_pour_utilisateur, peut
@@ -224,7 +224,7 @@ def register_routes(app):
 
         setattr(my_person, field_name, new_value)
         my_person.modifie_par_id = current_user.id
-        my_person.date_modification = datetime.utcnow()
+        my_person.date_modification = utcnow()
         db.session.commit()
 
         field_label = ALLOWED_FIELDS[field_name]
@@ -506,7 +506,7 @@ def register_routes(app):
             cleanup_duplicate_unions()
 
             keep_p.modifie_par_id = current_user.id
-            keep_p.date_modification = datetime.utcnow()
+            keep_p.date_modification = utcnow()
 
             # 7. Supprimer la personne doublon
             db.session.delete(remove_p)
@@ -570,7 +570,7 @@ def register_routes(app):
                         setattr(restored_p, f, remove_data[f])
 
             restored_p.modifie_par_id = current_user.id
-            restored_p.date_modification = datetime.utcnow()
+            restored_p.date_modification = utcnow()
             db.session.add(restored_p)
             db.session.flush()
 
@@ -581,7 +581,7 @@ def register_routes(app):
                     if f in keep_data:
                         setattr(keep_p, f, keep_data[f])
                 keep_p.modifie_par_id = current_user.id
-                keep_p.date_modification = datetime.utcnow()
+                keep_p.date_modification = utcnow()
 
             # Rétablir les sources rattachées à remove_p
             for s_id in snapshot.get('transferred_source_ids', []):
@@ -612,7 +612,7 @@ def register_routes(app):
                     db.session.add(new_u)
 
             fusion.statut = 'annulee'
-            fusion.date_annulation = datetime.utcnow()
+            fusion.date_annulation = utcnow()
 
             db.session.commit()
             flash(f"↩️ La fusion a été annulée avec succès ! Les fiches de {fusion.keep_nom} et {fusion.remove_nom} ont été rétablies séparément avec leurs sources et unions d'origine.", "success")

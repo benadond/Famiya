@@ -1,5 +1,6 @@
 import os
 from datetime import datetime
+from models import utcnow
 from app import app, db, User, Personne, Union, Source, creer_admin_par_defaut, creer_arbre_par_defaut, creer_demo_par_defaut
 
 
@@ -42,7 +43,7 @@ def creer_comptes_test():
             lieu_deces="Paris",
             notes="Grand-père de la branche cousine.",
             modifie_par_id=cousin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         c_p0_mere = Personne(
             user_id=cousin.id,
@@ -59,7 +60,7 @@ def creer_comptes_test():
             lieu_deces="Paris",
             notes="Grand-mère de la branche cousine.",
             modifie_par_id=cousin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([c_p0_pere, c_p0_mere])
         db.session.commit()
@@ -91,7 +92,7 @@ def creer_comptes_test():
             notes="Oncle Jean, artisan réputé à Paris et Lyon.",
             union_parentale_id=c_u0.id,
             modifie_par_id=cousin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         c_marie = Personne(
             user_id=cousin.id,
@@ -108,7 +109,7 @@ def creer_comptes_test():
             lieu_deces="Paris",
             notes="Tante Marie Louise, née en Gironde.",
             modifie_par_id=cousin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([c_jean, c_marie])
         db.session.commit()
@@ -140,7 +141,7 @@ def creer_comptes_test():
             notes="Fils de Jean et Marie Louise, cheminot à la Compagnie des chemins de fer.",
             union_parentale_id=c_u1.id,
             modifie_par_id=cousin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         c_henriette = Personne(
             user_id=cousin.id,
@@ -155,7 +156,7 @@ def creer_comptes_test():
             notes="Fille cadette de la famille Martin.",
             union_parentale_id=c_u1.id,
             modifie_par_id=cousin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([c_emile, c_henriette])
         db.session.commit()
@@ -169,7 +170,7 @@ def creer_comptes_test():
             reference="LIV-1908-BDX, délivré le 20/10/1908",
             date_consultation="10/02/2026",
             notes="Livret original conservé dans les archives familiales du cousin.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         s_c2 = Source(
             user_id=cousin.id,
@@ -179,7 +180,7 @@ def creer_comptes_test():
             reference="Archives de Paris - D4R1 215, classe 1872",
             date_consultation="12/02/2026",
             notes="Engagement et livret militaire.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         s_c3 = Source(
             user_id=cousin.id,
@@ -189,7 +190,7 @@ def creer_comptes_test():
             reference="Archives de Nantes - État civil 1912, acte n° 112",
             date_consultation="15/02/2026",
             notes="Mention marginale du mariage en 1938.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         db.session.add_all([s_c1, s_c2, s_c3])
         db.session.commit()
@@ -223,7 +224,7 @@ def creer_comptes_test():
             lieu_deces="Marseille",
             notes="Forgeron aux chantiers navals.",
             modifie_par_id=voisin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         v_mere = Personne(
             user_id=voisin.id,
@@ -240,7 +241,7 @@ def creer_comptes_test():
             lieu_deces="Marseille",
             notes="Épouse de Pierre Martins.",
             modifie_par_id=voisin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([v_pere, v_mere])
         db.session.commit()
@@ -272,7 +273,7 @@ def creer_comptes_test():
             notes="Charron itinérant.",
             union_parentale_id=v_u0.id,
             modifie_par_id=voisin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         # Jeanne Martins (homonyme partiel avec divergence de dates) -> match Rouge (~45%)
         v_jeanne = Personne(
@@ -290,7 +291,7 @@ def creer_comptes_test():
             notes="Couturière à Paris et Lyon.",
             union_parentale_id=v_u0.id,
             modifie_par_id=voisin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([v_jehan, v_jeanne])
         db.session.commit()
@@ -311,7 +312,7 @@ def creer_comptes_test():
             lieu_deces="Toulouse",
             notes="Originaire de Bordeaux.",
             modifie_par_id=voisin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add(v_epouse)
         db.session.commit()
@@ -342,7 +343,7 @@ def creer_comptes_test():
             notes="Fils de Jehan et Marie.",
             union_parentale_id=v_u1.id,
             modifie_par_id=voisin.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add(v_enfant)
         db.session.commit()
@@ -356,7 +357,7 @@ def creer_comptes_test():
             reference="AD13 - 6M 452, Marseille quartier Saint-Barnabé",
             date_consultation="05/01/2026",
             notes="Mentionné comme apprenti charron.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         s_v2 = Source(
             user_id=voisin.id,
@@ -366,7 +367,7 @@ def creer_comptes_test():
             reference="Archives industrielles MRS-1885",
             date_consultation="06/01/2026",
             notes="Employé aux Forges et Chantiers de la Méditerranée.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         db.session.add_all([s_v1, s_v2])
         db.session.commit()
@@ -400,7 +401,7 @@ def creer_comptes_test():
             lieu_deces="Paris",
             notes="Branche privée.",
             modifie_par_id=prive.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         p_p0_mere = Personne(
             user_id=prive.id,
@@ -417,7 +418,7 @@ def creer_comptes_test():
             lieu_deces="Paris",
             notes="Branche privée.",
             modifie_par_id=prive.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([p_p0_pere, p_p0_mere])
         db.session.commit()
@@ -448,7 +449,7 @@ def creer_comptes_test():
             notes="Identique à demo mais compte privé.",
             union_parentale_id=p_u0.id,
             modifie_par_id=prive.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         p_marie = Personne(
             user_id=prive.id,
@@ -465,7 +466,7 @@ def creer_comptes_test():
             lieu_deces="Paris",
             notes="Identique à demo mais compte privé.",
             modifie_par_id=prive.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([p_jean, p_marie])
         db.session.commit()
@@ -496,7 +497,7 @@ def creer_comptes_test():
             notes="Fils de Jean et Marie Louise.",
             union_parentale_id=p_u1.id,
             modifie_par_id=prive.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         p_anne = Personne(
             user_id=prive.id,
@@ -511,7 +512,7 @@ def creer_comptes_test():
             notes="Fille de Jean et Marie Louise.",
             union_parentale_id=p_u1.id,
             modifie_par_id=prive.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([p_pierre, p_anne])
         db.session.commit()
@@ -524,7 +525,7 @@ def creer_comptes_test():
             reference="ARCH-FAMILLE-01",
             date_consultation="01/01/2026",
             notes="Document privé conservé par la branche familiale.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         db.session.add(s_p1)
         db.session.commit()
@@ -558,7 +559,7 @@ def creer_comptes_test():
             lieu_deces="Roubaix",
             notes="Artisan textile dans le Nord.",
             modifie_par_id=etranger.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         e_p0_mere = Personne(
             user_id=etranger.id,
@@ -575,7 +576,7 @@ def creer_comptes_test():
             lieu_deces="Lille",
             notes="Originaire du Pas-de-Calais.",
             modifie_par_id=etranger.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([e_p0_pere, e_p0_mere])
         db.session.commit()
@@ -606,7 +607,7 @@ def creer_comptes_test():
             notes="Docker au port de Dunkerque.",
             union_parentale_id=e_u0.id,
             modifie_par_id=etranger.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         e_cecile = Personne(
             user_id=etranger.id,
@@ -623,7 +624,7 @@ def creer_comptes_test():
             lieu_deces="Dunkerque",
             notes="Commerçante en mercerie.",
             modifie_par_id=etranger.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([e_louis, e_cecile])
         db.session.commit()
@@ -652,7 +653,7 @@ def creer_comptes_test():
             notes="Électricien naval aux chantiers navals de France-Dunkerque.",
             union_parentale_id=e_u1.id,
             modifie_par_id=etranger.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         e_sylvie = Personne(
             user_id=etranger.id,
@@ -667,7 +668,7 @@ def creer_comptes_test():
             notes="Fille cadette de Louis et Cécile.",
             union_parentale_id=e_u1.id,
             modifie_par_id=etranger.id,
-            date_modification=datetime.utcnow()
+            date_modification=utcnow()
         )
         db.session.add_all([e_marc, e_sylvie])
         db.session.commit()
@@ -680,7 +681,7 @@ def creer_comptes_test():
             reference="Archives départementales du Nord - 5Mi044R088, acte n° 145",
             date_consultation="20/02/2026",
             notes="Acte de naissance original numérisé.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         s_e2 = Source(
             user_id=etranger.id,
@@ -690,7 +691,7 @@ def creer_comptes_test():
             reference="AD59 - 1R 3214, bureau de Dunkerque, classe 1920",
             date_consultation="22/02/2026",
             notes="Parcours militaire et mobilisations.",
-            created_at=datetime.utcnow()
+            created_at=utcnow()
         )
         db.session.add_all([s_e1, s_e2])
         db.session.commit()
