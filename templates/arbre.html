@@ -1611,17 +1611,6 @@
                     if (p) {
                         openTreeActionMenu(e, d, p);
                     }
-
-                    // 3. Si c'est une nouvelle personne principale, recharger sa lignée AJAX et recentrer
-                    if (personId !== currentTargetId) {
-                        var selectRoot = document.getElementById("select-root");
-                        if (selectRoot) {
-                            selectRoot.value = personId;
-                        }
-                        loadTreeDataAjax(personId);
-                    } else {
-                        resetZoom();
-                    }
                 });
 
                 f3Chart.updateTree({ initial: true });
