@@ -4,7 +4,7 @@ from datetime import datetime
 
 from flask import (
     Response, abort, flash, jsonify, redirect, render_template, request,
-    send_from_directory, url_for,
+    send_from_directory, url_for, has_request_context,
 )
 from flask_login import current_user, login_required
 from werkzeug.utils import secure_filename
@@ -16,7 +16,10 @@ from forms import (
 from models import (
     CorrespondanceStatut, Document, FusionHistorique, Personne, Source, Union, ValeurRejetee, utcnow,
 )
-from services.arbre import get_or_create_union, get_tree_chronology, get_tree_places
+from services.arbre import (
+    actions_autorisees_pour_personne, get_or_create_union,
+    get_tree_chronology, get_tree_places,
+)
 from services.gedcom import generate_gedcom_content, parse_and_import_gedcom
 from services.permissions import (
     admin_required, arbre_courant, arbre_id_pour_user_id,
@@ -40,7 +43,12 @@ def get_person_choices(exclude_id=None, user_id=None, arbre_id=None):
     return choices
 
 
-def build_family_tree_data(target_person, gen_haut=2, gen_bas=2):
+def build_family_tree_data(target_person, gen_haut=2, gen_bas=2, user=None, arbre=None):
+    if user is None and has_request_context() and getattr(current_user, 'is_authenticated', False):
+        user = current_user
+    if arbre is None and user and has_request_context():
+        arbre = arbre_courant()
+
     persons = {}
     allowed_ancestor_spouses = {}  # ancestor_id -> set of allowed spouse_ids in direct lineage
 
@@ -71,6 +79,10 @@ def build_family_tree_data(target_person, gen_haut=2, gen_bas=2):
             else:
                 valid_unions = [u for u in person.unions if u.autre_conjoint(person.id)]
 
+            actions = []
+            if user:
+                actions = [dict(a) for a in actions_autorisees_pour_personne(person, user, arbre)]
+
             persons[person.id] = {
                 'id': person.id,
                 'nom': person.nom,
@@ -88,6 +100,7 @@ def build_family_tree_data(target_person, gen_haut=2, gen_bas=2):
                 'photo_url': person.photo_url,
                 'gen': gen_depth,
                 'is_target': is_target,
+                'actions': actions,
                 'unions': [
                     {
                         'id': u.autre_conjoint(person.id).id,
@@ -140,6 +153,7 @@ def register_routes(app):
 
         if current_user.is_admin and user_id:
             arbre_id = arbre_id_pour_user_id(user_id)
+            arbre = db.session.get(Arbre, arbre_id)
         else:
             arbre = arbre_courant()
             if not arbre or not peut(current_user, arbre, 'lecture'):
@@ -153,7 +167,7 @@ def register_routes(app):
         if not personne:
             return jsonify({'error': 'Personne introuvable', 'tree_persons': []}), 404
 
-        tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
+        tree_persons = build_family_tree_data(personne, gen_haut, gen_bas, user=current_user, arbre=arbre)
 
         return jsonify({
             'personne': {
@@ -195,7 +209,8 @@ def register_routes(app):
         gen_haut = max(1, min(4, gen_haut))
         gen_bas = max(1, min(4, gen_bas))
 
-        tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
+        tree_persons = build_family_tree_data(personne, gen_haut, gen_bas, user=current_user, arbre=arbre)
+        tree_actions = {str(p['id']): p.get('actions', []) for p in tree_persons}
         toutes_personnes = Personne.query.filter_by(arbre_id=arbre.id).order_by(Personne.nom, Personne.prenom).all()
 
         return render_template(
@@ -204,7 +219,8 @@ def register_routes(app):
             toutes_personnes=toutes_personnes,
             gen_haut=gen_haut,
             gen_bas=gen_bas,
-            tree_persons=tree_persons
+            tree_persons=tree_persons,
+            tree_actions=tree_actions
         )
 
     @app.route('/personnes')

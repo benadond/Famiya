@@ -50,7 +50,9 @@ def register_routes(app):
         gen_haut = max(1, min(4, gen_haut))
         gen_bas = max(1, min(4, gen_bas))
 
-        tree_persons = build_family_tree_data(personne, gen_haut, gen_bas)
+        target_arbre = db.session.get(Arbre, arbre_id)
+        tree_persons = build_family_tree_data(personne, gen_haut, gen_bas, user=current_user, arbre=target_arbre)
+        tree_actions = {str(p['id']): p.get('actions', []) for p in tree_persons}
         toutes_personnes = Personne.query.filter_by(arbre_id=arbre_id).order_by(Personne.nom, Personne.prenom).all()
 
         return render_template(
@@ -60,6 +62,7 @@ def register_routes(app):
             gen_haut=gen_haut,
             gen_bas=gen_bas,
             tree_persons=tree_persons,
+            tree_actions=tree_actions,
             admin_view_user=target_user
         )
 

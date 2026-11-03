@@ -509,3 +509,52 @@ class TestAjoutProches(unittest.TestCase):
         # Ne doit pas inclure racine dans la redirection car appartenant à un autre arbre
         self.assertNotIn('racine=', res.headers.get('Location', ''))
 
+    def test_page_arbre_expose_actions_par_role(self):
+        # 1. Éditeur (contributeur) sur arbre 1 : actions de modification et d'ajout présentes
+        c_contrib = self.client_sur_arbre(self.u_contributeur, self.arbre1.id)
+        res_contrib = c_contrib.get(f'/personne/{self.p_ref.id}/arbre')
+        self.assertEqual(res_contrib.status_code, 200)
+        html_contrib = res_contrib.get_data(as_text=True)
+
+        self.assertIn('"action": "voir_fiche"', html_contrib)
+        self.assertIn('"action": "modifier"', html_contrib)
+        self.assertIn('"action": "ajouter_parent"', html_contrib)
+        self.assertIn('"action": "ajouter_conjoint"', html_contrib)
+        self.assertIn('"action": "ajouter_enfant"', html_contrib)
+        self.assertIn('"action": "ajouter_photo"', html_contrib)
+        self.assertIn(f'/personne/{self.p_ref.id}', html_contrib)
+        self.assertIn(f'/personne/{self.p_ref.id}/modifier', html_contrib)
+
+        # Vérification également sur l'endpoint AJAX /api/arbre/data pour l'éditeur
+        res_api_contrib = c_contrib.get(f'/api/arbre/data?id={self.p_ref.id}')
+        self.assertEqual(res_api_contrib.status_code, 200)
+        api_data_contrib = res_api_contrib.get_json()
+        actions_contrib = api_data_contrib['tree_persons'][0]['actions']
+        act_noms_contrib = [a['action'] for a in actions_contrib]
+        self.assertIn('voir_fiche', act_noms_contrib)
+        self.assertIn('modifier', act_noms_contrib)
+        self.assertIn('ajouter_parent', act_noms_contrib)
+
+        # 2. Lecteur sur arbre 1 : seulement 'voir_fiche'
+        c_lecteur = self.client_sur_arbre(self.u_lecteur, self.arbre1.id)
+        res_lecteur = c_lecteur.get(f'/personne/{self.p_ref.id}/arbre')
+        self.assertEqual(res_lecteur.status_code, 200)
+        html_lecteur = res_lecteur.get_data(as_text=True)
+
+        self.assertIn('"action": "voir_fiche"', html_lecteur)
+        self.assertIn(f'/personne/{self.p_ref.id}', html_lecteur)
+        self.assertNotIn('"action": "modifier"', html_lecteur)
+        self.assertNotIn('"action": "ajouter_parent"', html_lecteur)
+        self.assertNotIn('"action": "ajouter_conjoint"', html_lecteur)
+        self.assertNotIn('"action": "ajouter_enfant"', html_lecteur)
+        self.assertNotIn('"action": "ajouter_photo"', html_lecteur)
+        self.assertNotIn(f'/personne/{self.p_ref.id}/modifier', html_lecteur)
+
+        # Vérification également sur l'endpoint AJAX /api/arbre/data pour le lecteur
+        res_api_lecteur = c_lecteur.get(f'/api/arbre/data?id={self.p_ref.id}')
+        self.assertEqual(res_api_lecteur.status_code, 200)
+        api_data_lecteur = res_api_lecteur.get_json()
+        actions_lecteur = api_data_lecteur['tree_persons'][0]['actions']
+        self.assertEqual(len(actions_lecteur), 1)
+        self.assertEqual(actions_lecteur[0]['action'], 'voir_fiche')
+
