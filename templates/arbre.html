@@ -1257,7 +1257,8 @@
                     return;
                 }
 
-                var f3Chart = f3.createChart('#FamilyChart', f3Data);
+                var f3Chart = f3.createChart('#FamilyChart', f3Data)
+                    .setSingleParentEmptyCard(false);
                 window.f3Chart = f3Chart;
 
                 if (currentTargetId && f3Data.some(function(d) { return d.id === currentTargetId; })) {
@@ -1272,7 +1273,8 @@
 
                 f3Card.setOnCardClick(function(e, d) {
                     if (e) e.stopPropagation();
-                    var personId = d && d.data ? d.data.id : null;
+                    if (!d || !d.data || d.data.to_add) return;
+                    var personId = d.data.id;
                     if (!personId) return;
 
                     var p = d && d.data && d.data.data ? d.data.data.raw : null;
