@@ -546,6 +546,12 @@ def register_routes(app):
         if not peut(current_user, arbre, 'ajout'):
             abort(403)
 
+        is_modal = (
+            request.args.get('modal') in ('1', 'true') or
+            request.form.get('modal') in ('1', 'true') or
+            request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        )
+
         relation = request.args.get('relation') or request.form.get('relation')
         de_raw = request.args.get('de') or request.form.get('de')
         union_id_raw = request.args.get('union_id') or request.form.get('union_id')
@@ -587,6 +593,7 @@ def register_routes(app):
                 up = ref_personne.union_parentale
                 if up and up.conjoint1_id and up.conjoint2_id:
                     flash(f"{ref_personne.prenom} {ref_personne.nom} a déjà deux parents enregistrés.", "danger")
+                    status_code = 422 if is_modal else 200
                     return render_template(
                         'personne_form.html',
                         form=form,
@@ -596,8 +603,9 @@ def register_routes(app):
                         ref_personne=ref_personne,
                         unions_disponibles=unions_disponibles,
                         union_id=None,
-                        racine=racine
-                    )
+                        racine=racine,
+                        is_modal=is_modal
+                    ), status_code
 
             elif relation == 'conjoint':
                 contexte = f"Ajouter un conjoint de {ref_personne.prenom} {ref_personne.nom}"
@@ -606,6 +614,7 @@ def register_routes(app):
                 contexte = f"Ajouter un frère ou une sœur de {ref_personne.prenom} {ref_personne.nom}"
                 if not ref_personne.union_parentale_id:
                     flash("Ajoutez d'abord ses parents.", "danger")
+                    status_code = 422 if is_modal else 200
                     return render_template(
                         'personne_form.html',
                         form=form,
@@ -615,8 +624,9 @@ def register_routes(app):
                         ref_personne=ref_personne,
                         unions_disponibles=unions_disponibles,
                         union_id=None,
-                        racine=racine
-                    )
+                        racine=racine,
+                        is_modal=is_modal
+                    ), status_code
 
             elif relation == 'enfant':
                 unions_disponibles = ref_personne.unions
@@ -643,6 +653,7 @@ def register_routes(app):
             if relation == 'enfant' and ref_personne and len(unions_disponibles) > 1 and not target_union:
                 flash("Veuillez sélectionner avec quel conjoint cet enfant a été conçu.", "danger")
                 title = contexte or "Ajouter une personne"
+                status_code = 422 if is_modal else 200
                 return render_template(
                     'personne_form.html',
                     form=form,
@@ -652,8 +663,9 @@ def register_routes(app):
                     ref_personne=ref_personne,
                     unions_disponibles=unions_disponibles,
                     union_id=target_union.id if target_union else None,
-                    racine=racine
-                )
+                    racine=racine,
+                    is_modal=is_modal
+                ), status_code
 
             photo_filename = None
             if form.photo.data and hasattr(form.photo.data, 'filename') and form.photo.data.filename:
@@ -750,6 +762,21 @@ def register_routes(app):
 
                 db.session.commit()
 
+                if is_modal:
+                    label_rel = {
+                        'parent': 'Parent ajouté',
+                        'conjoint': 'Conjoint ajouté',
+                        'frere_soeur': 'Frère/sœur ajouté(e)',
+                        'enfant': 'Enfant ajouté'
+                    }.get(relation, 'Personne ajoutée')
+                    return jsonify({
+                        'success': True,
+                        'message': f"{label_rel} : {personne.prenom} {personne.nom}",
+                        'personne_id': personne.id,
+                        'ref_personne_id': ref_personne.id if ref_personne else None,
+                        'racine_id': racine or (ref_personne.id if ref_personne else personne.id)
+                    })
+
                 if ref_personne:
                     if racine:
                         return redirect(url_for('arbre_vue', id=ref_personne.id, racine=racine))
@@ -765,6 +792,7 @@ def register_routes(app):
                 raise
 
         title = contexte or "Ajouter une personne"
+        status_code = 422 if (is_modal and request.method == 'POST') else 200
         return render_template(
             'personne_form.html',
             form=form,
@@ -774,8 +802,9 @@ def register_routes(app):
             ref_personne=ref_personne,
             unions_disponibles=unions_disponibles,
             union_id=target_union.id if target_union else None,
-            racine=racine
-        )
+            racine=racine,
+            is_modal=is_modal
+        ), status_code
 
     # Route : Modifier une personne
     @app.route('/personne/<int:id>/modifier', methods=['GET', 'POST'])

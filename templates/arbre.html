@@ -869,6 +869,164 @@
             color: #38bdf8;
             outline: 2px solid #38bdf8;
         }
+
+        /* ---- Fenêtre Modale Superposée à l'Arbre ---- */
+        .tree-form-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 10020;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+        }
+
+        .tree-form-modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            z-index: 10021;
+        }
+
+        .tree-form-modal-container {
+            position: relative;
+            z-index: 10022;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 12px;
+            box-shadow: 0 20px 45px rgba(0, 0, 0, 0.85);
+            width: 680px;
+            max-width: calc(100vw - 32px);
+            max-height: calc(100vh - 40px);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes modalFadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.96);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .tree-form-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 14px 20px;
+            border-bottom: 1px solid #1e293b;
+            background: rgba(15, 23, 42, 0.95);
+            flex-shrink: 0;
+        }
+
+        .tree-form-modal-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #38bdf8;
+            margin: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .tree-form-modal-close {
+            background: transparent;
+            border: none;
+            color: #94a3b8;
+            font-size: 1.3rem;
+            cursor: pointer;
+            line-height: 1;
+            width: 44px;
+            height: 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            transition: background 0.15s ease, color 0.15s ease;
+            flex-shrink: 0;
+        }
+
+        .tree-form-modal-close:hover,
+        .tree-form-modal-close:focus-visible {
+            background: #1e293b;
+            color: #f8fafc;
+        }
+
+        .tree-form-modal-body {
+            padding: 20px;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            flex: 1;
+        }
+
+        .tree-form-modal-body .form-container {
+            background: transparent;
+            border: none;
+            padding: 0;
+            max-width: 100%;
+        }
+
+        .tree-form-modal-loading {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        /* Modal Plein écran sur mobile (≤ 600px) */
+        @media (max-width: 600px) {
+            .tree-form-modal-container {
+                width: 100vw;
+                max-width: 100vw;
+                height: 100vh;
+                max-height: 100vh;
+                border-radius: 0;
+                border: none;
+            }
+
+            .tree-form-modal-header {
+                padding: 12px 16px;
+            }
+
+            .tree-form-modal-body {
+                padding: 14px 16px;
+            }
+        }
+
+        /* ---- Notification Toast ---- */
+        .tree-toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(80px);
+            background: #065f46;
+            color: #ecfdf5;
+            border: 1px solid #10b981;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            z-index: 10050;
+            opacity: 0;
+            transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.25s ease;
+            pointer-events: none;
+        }
+
+        .tree-toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
     </style>
 </head>
 <body>
@@ -1697,6 +1855,7 @@
             }
 
             var isMobile = (window.innerWidth <= 600);
+            var MODAL_ACTIONS = ['ajouter_parent', 'ajouter_conjoint', 'ajouter_frere_soeur', 'ajouter_enfant'];
 
             var root = document.createElement('div');
             root.id = 'famiya-radial-root';
@@ -1765,6 +1924,15 @@
                             if (!ev.ctrlKey && !ev.metaKey) {
                                 ev.preventDefault();
                                 openSideDrawer(personRaw);
+                                closeTreeRadialMenu();
+                            }
+                        });
+                    } else if (MODAL_ACTIONS.indexOf(act.action) !== -1) {
+                        a.addEventListener('click', function(ev) {
+                            if (!ev.ctrlKey && !ev.metaKey) {
+                                ev.preventDefault();
+                                var title = getModalTitleForAction(act.action, act.label, personRaw);
+                                openFormModal(act.url, title, personRaw.id);
                                 closeTreeRadialMenu();
                             }
                         });
@@ -1846,6 +2014,15 @@
                             if (!ev.ctrlKey && !ev.metaKey) {
                                 ev.preventDefault();
                                 openSideDrawer(personRaw);
+                                closeTreeRadialMenu();
+                            }
+                        });
+                    } else if (MODAL_ACTIONS.indexOf(act.action) !== -1) {
+                        node.addEventListener('click', function(ev) {
+                            if (!ev.ctrlKey && !ev.metaKey) {
+                                ev.preventDefault();
+                                var title = getModalTitleForAction(act.action, act.label, personRaw);
+                                openFormModal(act.url, title, personRaw.id);
                                 closeTreeRadialMenu();
                             }
                         });
@@ -2155,7 +2332,274 @@
             var m = document.getElementById('modal-export-gedcom');
             if (m) m.style.display = 'none';
         }
+
+        // ==========================================
+        // GESTIONNAIRE MODALE DE FORMULAIRE (AJAX)
+        // ==========================================
+        var modalFormIsDirty = false;
+        var activeModalKeyHandler = null;
+        var lastFocusedElementBeforeModal = null;
+
+        function getModalTitleForAction(action, label, personRaw) {
+            var nomComplet = ((personRaw.prenom || '') + ' ' + (personRaw.nom || '')).trim();
+            if (action === 'modifier') return 'Modifier ' + nomComplet;
+            if (action === 'ajouter_photo') return 'Ajouter une photo de ' + nomComplet;
+            if (action === 'ajouter_parent') return 'Ajouter un parent de ' + nomComplet;
+            if (action === 'ajouter_conjoint') return 'Ajouter un conjoint de ' + nomComplet;
+            if (action === 'ajouter_frere_soeur') return 'Ajouter un frère ou une sœur de ' + nomComplet;
+            if (action === 'ajouter_enfant') return 'Ajouter un enfant de ' + nomComplet;
+            return (label || 'Formulaire') + (nomComplet ? ' de ' + nomComplet : '');
+        }
+
+        function canCloseFormModal() {
+            if (!modalFormIsDirty) return true;
+            return window.confirm("Des modifications ont été apportées. Voulez-vous vraiment fermer sans enregistrer ?");
+        }
+
+        function closeFormModal(force) {
+            if (!force && !canCloseFormModal()) {
+                return false;
+            }
+            var modal = document.getElementById('tree-form-modal');
+            if (modal) {
+                modal.style.display = 'none';
+            }
+            var body = document.getElementById('tree-form-modal-body');
+            if (body) {
+                while (body.firstChild) {
+                    body.removeChild(body.firstChild);
+                }
+            }
+            modalFormIsDirty = false;
+            if (activeModalKeyHandler) {
+                document.removeEventListener('keydown', activeModalKeyHandler);
+                activeModalKeyHandler = null;
+            }
+            if (lastFocusedElementBeforeModal) {
+                try { lastFocusedElementBeforeModal.focus(); } catch (e) {}
+                lastFocusedElementBeforeModal = null;
+            }
+            return true;
+        }
+
+        function openFormModal(url, title, refPersonId) {
+            lastFocusedElementBeforeModal = document.activeElement;
+            var modal = document.getElementById('tree-form-modal');
+            var titleEl = document.getElementById('form-modal-title');
+            var bodyEl = document.getElementById('tree-form-modal-body');
+            if (!modal || !bodyEl) return;
+
+            if (titleEl) titleEl.textContent = title || 'Formulaire';
+
+            while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
+            var loader = document.createElement('div');
+            loader.className = 'tree-form-modal-loading';
+            loader.textContent = 'Chargement du formulaire...';
+            bodyEl.appendChild(loader);
+
+            modal.style.display = 'flex';
+
+            activeModalKeyHandler = function(ev) {
+                if (ev.key === 'Escape' || ev.keyCode === 27) {
+                    ev.preventDefault();
+                    if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+                    if (ev.stopPropagation) ev.stopPropagation();
+                    closeFormModal();
+                }
+            };
+            document.addEventListener('keydown', activeModalKeyHandler);
+
+            var fetchUrl = url + (url.indexOf('?') === -1 ? '?modal=1' : '&modal=1');
+            if (currentTargetId && fetchUrl.indexOf('racine=') === -1) {
+                fetchUrl += '&racine=' + encodeURIComponent(currentTargetId);
+            }
+
+            fetch(fetchUrl, {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(function(res) {
+                if (!res.ok && res.status !== 422) {
+                    throw new Error("Code HTTP " + res.status);
+                }
+                return res.text();
+            })
+            .then(function(html) {
+                renderModalFragment(bodyEl, html, url);
+            })
+            .catch(function(err) {
+                console.error("Erreur chargement formulaire modale:", err);
+                while (bodyEl.firstChild) bodyEl.removeChild(bodyEl.firstChild);
+                var errDiv = document.createElement('div');
+                errDiv.className = 'flash-message flash-danger';
+                errDiv.textContent = 'Erreur lors du chargement du formulaire.';
+                bodyEl.appendChild(errDiv);
+            });
+        }
+
+        function renderModalFragment(container, htmlString, fallbackActionUrl) {
+            var parser = new DOMParser();
+            var doc = parser.parseFromString(htmlString, 'text/html');
+
+            while (container.firstChild) {
+                container.removeChild(container.firstChild);
+            }
+
+            var alerts = doc.querySelectorAll('.flash-message, .alert');
+            alerts.forEach(function(alertEl) {
+                var importedAlert = document.importNode(alertEl, true);
+                container.appendChild(importedAlert);
+            });
+
+            var formEl = doc.querySelector('form');
+            if (formEl) {
+                var importedForm = document.importNode(formEl, true);
+                if (fallbackActionUrl && (!importedForm.getAttribute('action') || importedForm.getAttribute('action') === '')) {
+                    importedForm.setAttribute('action', fallbackActionUrl);
+                }
+                container.appendChild(importedForm);
+                setupModalForm(importedForm);
+            } else {
+                var errMsg = document.createElement('div');
+                errMsg.className = 'flash-message flash-danger';
+                errMsg.textContent = 'Impossible de charger le formulaire.';
+                container.appendChild(errMsg);
+            }
+        }
+
+        function setupModalForm(formEl) {
+            modalFormIsDirty = false;
+
+            formEl.addEventListener('input', function() {
+                modalFormIsDirty = true;
+            });
+            formEl.addEventListener('change', function() {
+                modalFormIsDirty = true;
+            });
+
+            var cancelBtn = formEl.querySelector('.btn-modal-cancel');
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', function(ev) {
+                    ev.preventDefault();
+                    closeFormModal();
+                });
+            }
+
+            formEl.addEventListener('submit', function(ev) {
+                ev.preventDefault();
+                submitModalForm(formEl);
+            });
+
+            setTimeout(function() {
+                var firstInput = formEl.querySelector('input:not([type="hidden"]), select, textarea');
+                if (firstInput) {
+                    try { firstInput.focus(); } catch (e) {}
+                }
+            }, 50);
+        }
+
+        function submitModalForm(formEl) {
+            var submitBtn = formEl.querySelector('button[type="submit"], input[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+            }
+
+            var formData = new FormData(formEl);
+            if (!formData.has('modal')) {
+                formData.append('modal', '1');
+            }
+
+            var actionUrl = formEl.getAttribute('action') || window.location.href;
+
+            fetch(actionUrl, {
+                method: 'POST',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: formData
+            })
+            .then(function(res) {
+                var contentType = res.headers.get('content-type') || '';
+                if (contentType.indexOf('application/json') !== -1) {
+                    return res.json().then(function(data) {
+                        return { isJson: true, status: res.status, data: data };
+                    });
+                } else {
+                    return res.text().then(function(html) {
+                        return { isJson: false, status: res.status, html: html };
+                    });
+                }
+            })
+            .then(function(result) {
+                if (result.isJson && result.data && result.data.success) {
+                    modalFormIsDirty = false;
+                    closeFormModal(true);
+                    showTreeToast(result.data.message || 'Enregistrement réussi');
+
+                    var targetToCenter = result.data.ref_personne_id || currentTargetId;
+                    loadTreeDataAjax(targetToCenter);
+                } else if (!result.isJson) {
+                    var body = document.getElementById('tree-form-modal-body');
+                    if (body) {
+                        renderModalFragment(body, result.html, actionUrl);
+                    }
+                } else {
+                    alert(result.data.message || 'Une erreur est survenue lors de l\'enregistrement.');
+                    if (submitBtn) submitBtn.disabled = false;
+                }
+            })
+            .catch(function(err) {
+                console.error("Erreur soumission formulaire:", err);
+                alert("Erreur de communication avec le serveur.");
+                if (submitBtn) submitBtn.disabled = false;
+            });
+        }
+
+        function showTreeToast(msg) {
+            var toast = document.getElementById('tree-toast');
+            if (!toast) return;
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(function() {
+                toast.classList.remove('show');
+            }, 3500);
+        }
+
+        // Événements boutons de fermeture de la modale
+        var btnCloseModal = document.getElementById('btn-close-form-modal');
+        if (btnCloseModal) {
+            btnCloseModal.addEventListener('click', function(ev) {
+                ev.stopPropagation();
+                closeFormModal();
+            });
+        }
+
+        var modalBackdrop = document.getElementById('tree-form-modal-backdrop');
+        if (modalBackdrop) {
+            modalBackdrop.addEventListener('click', function(ev) {
+                ev.stopPropagation();
+                closeFormModal();
+            });
+        }
     </script>
+
+    <!-- Fenêtre Modale pour Formulaires (Ajout / Modification) -->
+    <div id="tree-form-modal" class="tree-form-modal" role="dialog" aria-modal="true" aria-labelledby="form-modal-title" style="display: none;">
+        <div class="tree-form-modal-backdrop" id="tree-form-modal-backdrop"></div>
+        <div class="tree-form-modal-container">
+            <div class="tree-form-modal-header">
+                <h2 id="form-modal-title" class="tree-form-modal-title">Formulaire</h2>
+                <button type="button" class="tree-form-modal-close" id="btn-close-form-modal" aria-label="Fermer la fenêtre" title="Fermer (Échap)">✕</button>
+            </div>
+            <div class="tree-form-modal-body" id="tree-form-modal-body">
+                <div class="tree-form-modal-loading">Chargement du formulaire...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="tree-toast" class="tree-toast" role="status" aria-live="polite"></div>
 
     <!-- Modal Export GEDCOM -->
     <div id="modal-export-gedcom" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 99999; align-items: center; justify-content: center; padding: 20px;">

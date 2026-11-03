@@ -1,0 +1,168 @@
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                {% for category, message in messages %}
+                    <div class="flash-message flash-{{ category }}" style="margin-bottom: 1.5rem;">{{ message }}</div>
+                {% endfor %}
+            {% endif %}
+        {% endwith %}
+
+        {% if contexte %}
+        <div class="alert alert-info" style="margin-bottom: 1.5rem; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; border-radius: 8px; padding: 0.75rem 1rem;">
+            <strong>ℹ️ {{ contexte }}</strong>
+        </div>
+        {% endif %}
+
+        <form method="POST" enctype="multipart/form-data" class="card-details form-container" {% if is_modal %}data-modal="1"{% endif %}>
+            {{ form.hidden_tag() }}
+            {% if is_modal %}<input type="hidden" name="modal" value="1">{% endif %}
+            {% if relation and ref_personne %}
+                <input type="hidden" name="relation" value="{{ relation }}">
+                <input type="hidden" name="de" value="{{ ref_personne.id }}">
+                {% if union_id and (relation != 'enfant' or not unions_disponibles or unions_disponibles|length <= 1) %}
+                    <input type="hidden" name="union_id" value="{{ union_id }}">
+                {% endif %}
+                {% if racine %}<input type="hidden" name="racine" value="{{ racine }}">{% endif %}
+            {% endif %}
+
+            {% if relation == 'enfant' and unions_disponibles and unions_disponibles|length > 1 %}
+            <div class="form-group" style="margin-bottom: 1.25rem;">
+                <label for="union_id" style="display: block; font-weight: 600; margin-bottom: 0.5rem; color: #f8fafc;">
+                    Union / Autre parent <span style="color: #ef4444;">*</span>
+                </label>
+                <select name="union_id" id="union_id" class="form-control" required>
+                    <option value="">-- Sélectionnez l'autre parent --</option>
+                    {% for u in unions_disponibles %}
+                        {% set autre = u.autre_conjoint(ref_personne.id) %}
+                        <option value="{{ u.id }}" {% if union_id and union_id == u.id %}selected{% endif %}>
+                            {% if autre %}Avec {{ autre.prenom }} {{ autre.nom }}{% else %}{{ u.label_couple }}{% endif %}
+                            {% if u.date_union %}({{ u.date_union }}){% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endif %}
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.nom.label }}
+                    {{ form.nom(class="form-control") }}
+                    {% for error in form.nom.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+                <div class="form-group">
+                    {{ form.prenom.label }}
+                    {{ form.prenom(class="form-control") }}
+                    {% for error in form.prenom.errors %}
+                        <span class="field-error">{{ error }}</span>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.photo.label }}
+                {{ form.photo(class="form-control") }}
+                {% for error in form.photo.errors %}
+                    <span class="field-error">{{ error }}</span>
+                {% endfor %}
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.nom_jeune_fille.label }}
+                    {{ form.nom_jeune_fille(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.surnom.label }}
+                    {{ form.surnom(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.profession.label }}
+                    {{ form.profession(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.sexe.label }}
+                    {{ form.sexe(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.statut_vital.label }}
+                    {{ form.statut_vital(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.confidentialite.label }}
+                    {{ form.confidentialite(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.date_naissance.label }}
+                    {{ form.date_naissance(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.lieu_naissance.label }}
+                    {{ form.lieu_naissance(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    {{ form.date_deces.label }}
+                    {{ form.date_deces(class="form-control") }}
+                </div>
+                <div class="form-group">
+                    {{ form.lieu_deces.label }}
+                    {{ form.lieu_deces(class="form-control") }}
+                </div>
+            </div>
+
+            <div class="form-group">
+                {{ form.notes.label }}
+                {{ form.notes(class="form-control", rows="4") }}
+            </div>
+
+            {% if relation == 'conjoint' and ref_personne %}
+            <div class="card-details" style="margin-top: 1.5rem; background: rgba(15, 23, 42, 0.4); border: 1px solid #334155; border-radius: 8px; padding: 1rem;">
+                <h3 style="margin-top: 0; font-size: 1rem; color: #38bdf8;">Détails de l'union avec {{ ref_personne.prenom }} {{ ref_personne.nom }}</h3>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="type_union">Type d'union</label>
+                        {% set selected_type = request.form.get('type_union', 'mariage') %}
+                        <select name="type_union" id="type_union" class="form-control">
+                            <option value="mariage" {% if selected_type == 'mariage' %}selected{% endif %}>Mariage</option>
+                            <option value="union_libre" {% if selected_type == 'union_libre' %}selected{% endif %}>Union libre</option>
+                            <option value="pacte" {% if selected_type == 'pacte' %}selected{% endif %}>PACS / Pacte</option>
+                            <option value="autre" {% if selected_type == 'autre' %}selected{% endif %}>Autre</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="date_union">Date de l'union</label>
+                        <input type="text" name="date_union" id="date_union" class="form-control" placeholder="ex: 20 octobre 1908, vers 1900" value="{{ request.form.get('date_union', '') }}">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="lieu_union">Lieu de l'union</label>
+                    <input type="text" name="lieu_union" id="lieu_union" class="form-control" placeholder="ex: Lyon, France" value="{{ request.form.get('lieu_union', '') }}">
+                </div>
+            </div>
+            {% endif %}
+
+            <div style="margin-top: 1.5rem; display: flex; gap: 1rem; align-items: center;">
+                {{ form.submit(class="btn btn-primary") }}
+                {% if is_modal %}
+                    <button type="button" class="btn btn-secondary btn-modal-cancel">Annuler</button>
+                {% else %}
+                    {% if ref_personne %}
+                        <a href="{{ url_for('arbre_vue', id=ref_personne.id) }}" class="btn btn-secondary">Annuler</a>
+                    {% else %}
+                        <a href="/personnes" class="btn btn-secondary">Annuler</a>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </form>
