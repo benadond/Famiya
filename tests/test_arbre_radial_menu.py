@@ -133,13 +133,18 @@ class TestArbreRadialMenu(unittest.TestCase):
         self.assertIn('famiya-radial-label', html)
         self.assertIn('famiya-radial-mobile-card', html)
 
-        # Fonctions JS attendues
-        self.assertIn('selectCard', html)
-        self.assertIn('openTreeRadialMenu', html)
-        self.assertIn('closeTreeRadialMenu', html)
-        self.assertIn('createSvgIcon', html)
-        self.assertIn('updateCardTriggerButtons', html)
-        self.assertIn('hasPersonEditActions', html)
+        # Référence au fichier JS dédié et fonctions JS attendues
+        self.assertIn('/static/js/arbre.js', html)
+        res_js = c.get('/static/js/arbre.js')
+        self.assertEqual(res_js.status_code, 200)
+        js = res_js.get_data(as_text=True)
+
+        self.assertIn('selectCard', js)
+        self.assertIn('openTreeRadialMenu', js)
+        self.assertIn('closeTreeRadialMenu', js)
+        self.assertIn('createSvgIcon', js)
+        self.assertIn('updateCardTriggerButtons', js)
+        self.assertIn('hasPersonEditActions', js)
 
     def test_permanent_trigger_button_and_touch_target(self):
         """Vérifie le style du bouton crayon sur la sélection (34px visuel, >=44px tactile, espacement 10px) et repère discret."""
@@ -163,11 +168,16 @@ class TestArbreRadialMenu(unittest.TestCase):
         self.assertIn('.famiya-card-trigger-btn::before', html)
         self.assertIn('inset: -6px;', html)
 
-        # Navigation au clic sur carte : rechargement AJAX et ouverture fiche résumée
-        self.assertIn('f3Card.setOnCardClick', html)
-        self.assertIn('loadTreeDataAjax', html)
-        self.assertIn('openSideDrawer', html)
-        self.assertIn('closeTreeRadialMenu()', html)
+        # Navigation au clic sur carte : rechargement AJAX et ouverture fiche résumée dans arbre.js
+        self.assertIn('/static/js/arbre.js', html)
+        res_js = c.get('/static/js/arbre.js')
+        self.assertEqual(res_js.status_code, 200)
+        js = res_js.get_data(as_text=True)
+
+        self.assertIn('f3Card.setOnCardClick', js)
+        self.assertIn('loadTreeDataAjax', js)
+        self.assertIn('openSideDrawer', js)
+        self.assertIn('closeTreeRadialMenu()', js)
 
         # L'arbre public ne doit comporter aucun bouton crayon ni menu radial
         self.owner.partage_correspondances = True
