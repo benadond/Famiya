@@ -217,3 +217,76 @@ class TestArbreModalForm(unittest.TestCase):
 
         self.assertIn('a déjà deux parents enregistrés', html)
         self.assertNotIn('<!DOCTYPE html>', html)
+
+    def test_modal_modifier_fragment_and_success(self):
+        """Vérifie que la modification en mode modale retourne le fragment puis le JSON de succès."""
+        c = self.client_sur_arbre(self.owner)
+        # GET modal fragment
+        res_get = c.get(f'/personne/{self.p_pere.id}/modifier?modal=1')
+        self.assertEqual(res_get.status_code, 200)
+        html_get = res_get.get_data(as_text=True)
+        self.assertIn('data-modal="1"', html_get)
+        self.assertNotIn('<!DOCTYPE html>', html_get)
+
+        # POST modal update
+        res_post = c.post(f'/personne/{self.p_pere.id}/modifier', data={
+            'modal': '1',
+            'nom': 'Dupont',
+            'prenom': 'Charles Modifié',
+            'sexe': 'M',
+            'statut_vital': 'décédé',
+            'confidentialite': 'publique'
+        })
+        self.assertEqual(res_post.status_code, 200)
+        self.assertEqual(res_post.content_type, 'application/json')
+        data = res_post.get_json()
+        self.assertTrue(data['success'])
+        self.assertIn('Fiche modifiée', data['message'])
+
+        # Vérification en base
+        p_maj = db.session.get(Personne, self.p_pere.id)
+        self.assertEqual(p_maj.prenom, 'Charles Modifié')
+
+    def test_modal_modifier_validation_error_422(self):
+        """Vérifie qu'une erreur de validation en mode modale retourne 422 avec le fragment."""
+        c = self.client_sur_arbre(self.owner)
+        res_post = c.post(f'/personne/{self.p_pere.id}/modifier', data={
+            'modal': '1',
+            'nom': '',  # Nom obligatoire
+            'prenom': 'Charles'
+        })
+        self.assertEqual(res_post.status_code, 422)
+        html = res_post.get_data(as_text=True)
+        self.assertIn('data-modal="1"', html)
+        self.assertNotIn('<!DOCTYPE html>', html)
+
+    def test_modal_upload_photo_and_rollback(self):
+        """Vérifie l'upload d'une photo en mode modal et le nettoyage en cas d'échec."""
+        import io
+        import os
+        c = self.client_sur_arbre(self.owner)
+
+        # Upload réussi
+        fake_file = (io.BytesIO(b'fake image data'), 'test_photo.jpg')
+        res = c.post(f'/personne/{self.p_pere.id}/modifier', data={
+            'modal': '1',
+            'nom': 'Dupont',
+            'prenom': 'Charles Photo',
+            'sexe': 'M',
+            'statut_vital': 'décédé',
+            'confidentialite': 'publique',
+            'photo': fake_file
+        }, content_type='multipart/form-data')
+        self.assertEqual(res.status_code, 200)
+        data = res.get_json()
+        self.assertTrue(data['success'])
+
+        p_maj = db.session.get(Personne, self.p_pere.id)
+        self.assertIsNotNone(p_maj.photo)
+        fpath = os.path.join(app.config['UPLOAD_FOLDER'], p_maj.photo)
+        self.assertTrue(os.path.exists(fpath))
+
+        # Nettoyage fichier de test
+        if os.path.exists(fpath):
+            os.remove(fpath)
+

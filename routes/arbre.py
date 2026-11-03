@@ -816,43 +816,79 @@ def register_routes(app):
         personne = Personne.query.filter_by(id=id, arbre_id=arbre.id).first_or_404()
         if not peut(current_user, arbre, 'modification'):
             abort(403)
+
+        is_modal = (
+            request.args.get('modal') in ('1', 'true') or
+            request.form.get('modal') in ('1', 'true') or
+            request.headers.get('X-Requested-With') == 'XMLHttpRequest'
+        )
+
         form = PersonneForm(obj=personne)
 
         if form.validate_on_submit():
+            photo_filename = None
             if form.photo.data and hasattr(form.photo.data, 'filename') and form.photo.data.filename:
                 f = form.photo.data
                 ext = f.filename.rsplit('.', 1)[1].lower() if '.' in f.filename else ''
                 if ext in ['jpg', 'jpeg', 'png', 'webp']:
-                    if personne.photo:
-                        old_path = os.path.join(app.config['UPLOAD_FOLDER'], personne.photo)
-                        if os.path.exists(old_path):
-                            try: os.remove(old_path)
-                            except Exception: pass
-
                     s_name = secure_filename(f.filename)
                     photo_filename = f"photo_{uuid.uuid4().hex[:8]}_{s_name}"
                     f.save(os.path.join(app.config['UPLOAD_FOLDER'], photo_filename))
+
+            try:
+                if photo_filename:
+                    if personne.photo:
+                        old_path = os.path.join(app.config['UPLOAD_FOLDER'], personne.photo)
+                        if os.path.exists(old_path):
+                            try:
+                                os.remove(old_path)
+                            except Exception:
+                                pass
                     personne.photo = photo_filename
 
-            personne.nom = form.nom.data
-            personne.prenom = form.prenom.data
-            personne.nom_jeune_fille = form.nom_jeune_fille.data
-            personne.surnom = form.surnom.data
-            personne.profession = form.profession.data
-            personne.sexe = form.sexe.data
-            personne.statut_vital = form.statut_vital.data
-            personne.confidentialite = form.confidentialite.data
-            personne.date_naissance = form.date_naissance.data
-            personne.lieu_naissance = form.lieu_naissance.data
-            personne.date_deces = form.date_deces.data
-            personne.lieu_deces = form.lieu_deces.data
-            personne.notes = form.notes.data
-            personne.modifie_par_id = current_user.id
-            personne.date_modification = utcnow()
-            db.session.commit()
-            return redirect(url_for('fiche_personne', id=personne.id))
+                personne.nom = form.nom.data
+                personne.prenom = form.prenom.data
+                personne.nom_jeune_fille = form.nom_jeune_fille.data
+                personne.surnom = form.surnom.data
+                personne.profession = form.profession.data
+                personne.sexe = form.sexe.data
+                personne.statut_vital = form.statut_vital.data
+                personne.confidentialite = form.confidentialite.data
+                personne.date_naissance = form.date_naissance.data
+                personne.lieu_naissance = form.lieu_naissance.data
+                personne.date_deces = form.date_deces.data
+                personne.lieu_deces = form.lieu_deces.data
+                personne.notes = form.notes.data
+                personne.modifie_par_id = current_user.id
+                personne.date_modification = utcnow()
+                db.session.commit()
 
-        return render_template('personne_form.html', form=form, title=f"Modifier {personne.prenom} {personne.nom}")
+                if is_modal:
+                    return jsonify({
+                        'success': True,
+                        'message': f"Fiche modifiée : {personne.prenom} {personne.nom}",
+                        'personne_id': personne.id,
+                        'ref_personne_id': personne.id,
+                        'racine_id': personne.id
+                    })
+
+                return redirect(url_for('fiche_personne', id=personne.id))
+
+            except Exception:
+                db.session.rollback()
+                if photo_filename:
+                    p_path = os.path.join(app.config['UPLOAD_FOLDER'], photo_filename)
+                    if os.path.exists(p_path):
+                        os.remove(p_path)
+                raise
+
+        status_code = 422 if (is_modal and request.method == 'POST') else 200
+        return render_template(
+            'personne_form.html',
+            form=form,
+            title=f"Modifier {personne.prenom} {personne.nom}",
+            is_modal=is_modal
+        ), status_code
 
     # Route : Supprimer une personne
     @app.route('/personne/<int:id>/supprimer', methods=['POST'])

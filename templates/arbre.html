@@ -1202,6 +1202,23 @@
 
     </div>
 
+    <!-- Fenêtre Modale pour Formulaires (Ajout / Modification) -->
+    <div id="tree-form-modal" class="tree-form-modal" role="dialog" aria-modal="true" aria-labelledby="form-modal-title" style="display: none;">
+        <div class="tree-form-modal-backdrop" id="tree-form-modal-backdrop"></div>
+        <div class="tree-form-modal-container">
+            <div class="tree-form-modal-header">
+                <h2 id="form-modal-title" class="tree-form-modal-title">Formulaire</h2>
+                <button type="button" class="tree-form-modal-close" id="btn-close-form-modal" aria-label="Fermer la fenêtre" title="Fermer (Échap)">✕</button>
+            </div>
+            <div class="tree-form-modal-body" id="tree-form-modal-body">
+                <div class="tree-form-modal-loading">Chargement du formulaire...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="tree-toast" class="tree-toast" role="status" aria-live="polite"></div>
+
     <script id="tree-actions-data" type="application/json">{{ tree_actions | tojson if tree_actions else '{}' }}</script>
     <script type="text/javascript">
         var currentTargetId = {{ personne.id }};
@@ -1350,6 +1367,11 @@
         // Touche Échap : menu d'actions + mode agrandi fenêtre + fermeture drawer
         document.addEventListener("keydown", function(e) {
             if (e.key === "Escape" || e.keyCode === 27) {
+                // 0. Si une modale de formulaire est ouverte, la modale gère son propre Échap
+                var formModal = document.getElementById("tree-form-modal");
+                if (formModal && formModal.style.display !== "none") {
+                    return;
+                }
                 // 1. Fermer le menu d'actions radial s'il est ouvert
                 var actionMenu = document.getElementById("famiya-radial-root") || document.getElementById("tree-action-menu");
                 if (actionMenu) {
@@ -1369,10 +1391,16 @@
             }
         });
 
-        // Empêcher la propagation du scroll de la fiche latérale vers l'arbre
+        // Empêcher la propagation du scroll de la fiche latérale et de la modale vers l'arbre
         var sideDrawerEl = document.getElementById("side-drawer");
         if (sideDrawerEl) {
             sideDrawerEl.addEventListener("wheel", function(e) {
+                e.stopPropagation();
+            }, { passive: true });
+        }
+        var formModalBodyEl = document.getElementById("tree-form-modal-body");
+        if (formModalBodyEl) {
+            formModalBodyEl.addEventListener("wheel", function(e) {
                 e.stopPropagation();
             }, { passive: true });
         }
@@ -1855,7 +1883,7 @@
             }
 
             var isMobile = (window.innerWidth <= 600);
-            var MODAL_ACTIONS = ['ajouter_parent', 'ajouter_conjoint', 'ajouter_frere_soeur', 'ajouter_enfant'];
+            var MODAL_ACTIONS = ['ajouter_parent', 'ajouter_conjoint', 'ajouter_frere_soeur', 'ajouter_enfant', 'modifier', 'ajouter_photo'];
 
             var root = document.createElement('div');
             root.id = 'famiya-radial-root';
@@ -2372,7 +2400,7 @@
             }
             modalFormIsDirty = false;
             if (activeModalKeyHandler) {
-                document.removeEventListener('keydown', activeModalKeyHandler);
+                document.removeEventListener('keydown', activeModalKeyHandler, true);
                 activeModalKeyHandler = null;
             }
             if (lastFocusedElementBeforeModal) {
@@ -2399,6 +2427,11 @@
 
             modal.style.display = 'flex';
 
+            if (activeModalKeyHandler) {
+                document.removeEventListener('keydown', activeModalKeyHandler, true);
+                activeModalKeyHandler = null;
+            }
+
             activeModalKeyHandler = function(ev) {
                 if (ev.key === 'Escape' || ev.keyCode === 27) {
                     ev.preventDefault();
@@ -2407,7 +2440,7 @@
                     closeFormModal();
                 }
             };
-            document.addEventListener('keydown', activeModalKeyHandler);
+            document.addEventListener('keydown', activeModalKeyHandler, true);
 
             var fetchUrl = url + (url.indexOf('?') === -1 ? '?modal=1' : '&modal=1');
             if (currentTargetId && fetchUrl.indexOf('racine=') === -1) {
@@ -2537,7 +2570,7 @@
                     closeFormModal(true);
                     showTreeToast(result.data.message || 'Enregistrement réussi');
 
-                    var targetToCenter = result.data.ref_personne_id || currentTargetId;
+                    var targetToCenter = result.data.racine_id || result.data.ref_personne_id || currentTargetId;
                     loadTreeDataAjax(targetToCenter);
                 } else if (!result.isJson) {
                     var body = document.getElementById('tree-form-modal-body');
@@ -2583,23 +2616,6 @@
             });
         }
     </script>
-
-    <!-- Fenêtre Modale pour Formulaires (Ajout / Modification) -->
-    <div id="tree-form-modal" class="tree-form-modal" role="dialog" aria-modal="true" aria-labelledby="form-modal-title" style="display: none;">
-        <div class="tree-form-modal-backdrop" id="tree-form-modal-backdrop"></div>
-        <div class="tree-form-modal-container">
-            <div class="tree-form-modal-header">
-                <h2 id="form-modal-title" class="tree-form-modal-title">Formulaire</h2>
-                <button type="button" class="tree-form-modal-close" id="btn-close-form-modal" aria-label="Fermer la fenêtre" title="Fermer (Échap)">✕</button>
-            </div>
-            <div class="tree-form-modal-body" id="tree-form-modal-body">
-                <div class="tree-form-modal-loading">Chargement du formulaire...</div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Notification Toast -->
-    <div id="tree-toast" class="tree-toast" role="status" aria-live="polite"></div>
 
     <!-- Modal Export GEDCOM -->
     <div id="modal-export-gedcom" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 99999; align-items: center; justify-content: center; padding: 20px;">
