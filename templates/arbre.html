@@ -571,11 +571,10 @@
             }
         }
 
-        /* ---- Sélection de carte & Menu radial façon Geneanet ---- */
+        /* ---- Sélection de carte neutralisée (plus de halo bleu) ---- */
         .card.famiya-card-selected {
-            outline: 3px solid #0891b2 !important;
-            box-shadow: 0 0 16px rgba(8, 145, 178, 0.75) !important;
-            z-index: 25 !important;
+            outline: none !important;
+            box-shadow: none !important;
         }
 
         /* Petit bouton rond (crayon + plus) juste en dessous de la carte sélectionnée */
@@ -1938,24 +1937,40 @@
                 f3Card.setOnCardClick(function(e, d) {
                     if (e && e.stopPropagation) e.stopPropagation();
                     if (!d || !d.data || d.data.to_add) return;
+                    if (e && e.target && typeof e.target.closest === "function" && e.target.closest('.famiya-card-trigger-btn')) {
+                        return;
+                    }
                     var personId = d.data.id;
                     if (!personId) return;
 
                     var p = d && d.data && d.data.data ? d.data.data.raw : null;
-                    if (!p) return;
 
-                    var cardEl = (e && e.target && typeof e.target.closest === "function") ? (e.target.closest('.card') || e.target.closest('.card_cont')) : null;
-                    if (!cardEl) {
-                        cardEl = document.querySelector('.card[data-id="' + p.id + '"]') || document.querySelector('.card_cont[data-id="' + p.id + '"]');
+                    closeTreeRadialMenu();
+
+                    // 1. Ouvrir immédiatement la fiche résumée latérale droite
+                    if (p) {
+                        openSideDrawer(p);
                     }
-                    if (cardEl && !cardEl.classList.contains('card')) {
-                        var innerCard = cardEl.querySelector('.card');
-                        if (innerCard) cardEl = innerCard;
+
+                    // 2. Si c'est une nouvelle personne principale, recharger sa lignée AJAX et recentrer
+                    if (personId !== currentTargetId) {
+                        var selectRoot = document.getElementById("select-root");
+                        if (selectRoot) {
+                            selectRoot.value = personId;
+                        }
+                        loadTreeDataAjax(personId);
+                    } else {
+                        resetZoom();
                     }
-                    selectCard(cardEl, d, p);
                 });
 
                 f3Chart.updateTree({ initial: true });
+
+                // Ouvrir automatiquement le panneau latéral pour la personne cible initiale
+                var initialPerson = personMap[currentTargetId];
+                if (initialPerson) {
+                    openSideDrawer(initialPerson);
+                }
 
             } catch (err) {
                 showError((err && err.message) ? err.message : err);
