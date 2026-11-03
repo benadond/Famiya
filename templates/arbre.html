@@ -577,35 +577,43 @@
             box-shadow: none !important;
         }
 
-        /* Petit bouton rond (crayon + plus) juste en dessous de la carte sélectionnée */
+        /* Petit bouton rond (crayon + plus) sous chaque carte (permanent) */
         .famiya-card-trigger-btn {
             position: absolute;
-            top: calc(100% + 8px);
+            top: calc(100% - 1px);
             left: 50%;
             transform: translateX(-50%);
-            width: 36px;
-            height: 36px;
+            width: 28px;
+            height: 28px;
             border-radius: 50%;
             background: #0891b2;
             border: 2px solid #38bdf8;
             color: #ffffff;
             cursor: pointer;
-            z-index: 30;
+            z-index: 25;
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
             transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
             padding: 0;
             margin: 0;
             -webkit-tap-highlight-color: transparent;
         }
 
+        /* Extension de zone tactile à 44px sans grossir visuellement le bouton */
+        .famiya-card-trigger-btn::before {
+            content: '';
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+        }
+
         .famiya-card-trigger-btn:hover,
         .famiya-card-trigger-btn:focus-visible {
             background: #0284c7;
-            transform: translateX(-50%) scale(1.12);
-            box-shadow: 0 0 16px rgba(56, 189, 248, 0.85);
+            transform: translateX(-50%) scale(1.15);
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.85);
             outline: none;
         }
 
@@ -1184,10 +1192,10 @@
         // Touche Échap : menu d'actions + mode agrandi fenêtre + fermeture drawer
         document.addEventListener("keydown", function(e) {
             if (e.key === "Escape" || e.keyCode === 27) {
-                // 1. Fermer le menu d'actions s'il est ouvert
-                var actionMenu = document.getElementById("tree-action-menu");
+                // 1. Fermer le menu d'actions radial s'il est ouvert
+                var actionMenu = document.getElementById("famiya-radial-root") || document.getElementById("tree-action-menu");
                 if (actionMenu) {
-                    closeTreeActionMenu();
+                    closeTreeRadialMenu();
                     return;
                 }
                 // 2. Fermer le drawer s'il est ouvert
@@ -1323,6 +1331,11 @@
             deselectCurrentCard();
             closeTreeActionMenu();
 
+            var selectRoot = document.getElementById("select-root");
+            if (selectRoot) {
+                selectRoot.value = personId;
+            }
+
             var loader = document.getElementById("tree-loader");
             if (loader) loader.style.display = "flex";
 
@@ -1352,8 +1365,10 @@
                         window.f3Chart.updateData(newF3Data);
                         window.f3Chart.updateMainId(personId);
                         window.f3Chart.updateTree({ transition_time: 800 });
+                        updateCardTriggerButtons();
 
                         setTimeout(function() {
+                            updateCardTriggerButtons();
                             try {
                                 var mainDatum = window.f3Chart.store ? window.f3Chart.store.getTreeMainDatum() : null;
                                 if (mainDatum && typeof f3.cardToMiddle === 'function') {
@@ -1486,7 +1501,7 @@
 
         // ---- Menu d'actions radial façon Geneanet ----
         var SVG_ICONS = {
-            'trigger_pencil_plus': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>',
+            'trigger_pencil_plus': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>',
             'modifier': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
             'ajouter_parent': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>',
             'ajouter_frere_soeur': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
@@ -1511,8 +1526,12 @@
         };
 
         var svgDomParser = (typeof DOMParser !== 'undefined') ? new DOMParser() : null;
+        var svgIconTemplateCache = {};
 
         function createSvgIcon(name) {
+            if (svgIconTemplateCache[name]) {
+                return svgIconTemplateCache[name].cloneNode(true);
+            }
             var svgCode = SVG_ICONS[name] || SVG_ICONS['default'];
             if (svgCode.indexOf('xmlns=') === -1) {
                 svgCode = svgCode.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
@@ -1520,7 +1539,9 @@
             if (svgDomParser) {
                 var doc = svgDomParser.parseFromString(svgCode, 'image/svg+xml');
                 if (doc && doc.documentElement && doc.documentElement.tagName.toLowerCase() === 'svg') {
-                    return document.importNode(doc.documentElement, true);
+                    var el = document.importNode(doc.documentElement, true);
+                    svgIconTemplateCache[name] = el;
+                    return el.cloneNode(true);
                 }
             }
             var span = document.createElement('span');
@@ -1528,18 +1549,29 @@
             return span;
         }
 
-        function getPersonActions(personId, personRaw) {
-            if (personRaw && Array.isArray(personRaw.actions) && personRaw.actions.length > 0) {
-                return personRaw.actions;
-            }
+        var cachedTreeActions = null;
+        function getTreeActionsData() {
+            if (cachedTreeActions !== null) return cachedTreeActions;
             var scriptEl = document.getElementById("tree-actions-data");
             if (scriptEl && scriptEl.textContent) {
                 try {
-                    var allActions = JSON.parse(scriptEl.textContent);
-                    if (allActions && allActions[String(personId)]) {
-                        return allActions[String(personId)];
-                    }
-                } catch (err) {}
+                    cachedTreeActions = JSON.parse(scriptEl.textContent);
+                } catch (err) {
+                    cachedTreeActions = {};
+                }
+            } else {
+                cachedTreeActions = {};
+            }
+            return cachedTreeActions;
+        }
+
+        function getPersonActions(personId, personRaw) {
+            if (personRaw && Array.isArray(personRaw.actions)) {
+                return personRaw.actions;
+            }
+            var allActions = getTreeActionsData();
+            if (allActions && allActions[String(personId)]) {
+                return allActions[String(personId)];
             }
             return [];
         }
@@ -1547,12 +1579,59 @@
         var activeSelectedPersonId = null;
         var activeSelectedCardEl = null;
 
-        function deselectCurrentCard() {
-            if (activeSelectedCardEl) {
-                activeSelectedCardEl.classList.remove('famiya-card-selected');
-                var oldBtn = activeSelectedCardEl.querySelector('.famiya-card-trigger-btn');
-                if (oldBtn) oldBtn.remove();
+        function hasPersonEditActions(personId, personRaw) {
+            var actions = getPersonActions(personId, personRaw);
+            if (!actions || !actions.length) return false;
+            return actions.some(function(a) {
+                return a && a.action && a.action !== 'voir_fiche';
+            });
+        }
+
+        function attachCardTriggerButton(cardEl, personId, personRaw) {
+            if (!cardEl || !personId) return;
+            var canEdit = hasPersonEditActions(personId, personRaw);
+            var existingBtn = cardEl.querySelector('.famiya-card-trigger-btn');
+            if (!canEdit) {
+                if (existingBtn) existingBtn.remove();
+                return;
             }
+            var personName = (personRaw && personRaw.prenom) ? personRaw.prenom : 'cette personne';
+            if (!existingBtn) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'famiya-card-trigger-btn';
+                btn.setAttribute('data-person-id', String(personId));
+                btn.setAttribute('aria-label', 'Actions pour ' + personName);
+                btn.title = 'Modifier / ajouter des proches';
+                btn.appendChild(createSvgIcon('trigger_pencil_plus'));
+                cardEl.appendChild(btn);
+            } else {
+                existingBtn.setAttribute('data-person-id', String(personId));
+                existingBtn.setAttribute('aria-label', 'Actions pour ' + personName);
+            }
+        }
+
+        function updateCardTriggerButtons() {
+            var cards = document.querySelectorAll('.card');
+            cards.forEach(function(cardEl) {
+                var personId = cardEl.getAttribute('data-id');
+                if (!personId) {
+                    var parentCont = cardEl.closest('.card_cont');
+                    if (parentCont && parentCont.__data__ && parentCont.__data__.data) {
+                        personId = parentCont.__data__.data.id;
+                    }
+                }
+                if (!personId) return;
+                var personRaw = (personMap && personMap[personId]) || null;
+                if (!personRaw && cardEl.parentElement && cardEl.parentElement.__data__) {
+                    var contD = cardEl.parentElement.__data__;
+                    personRaw = contD && contD.data && contD.data.data ? contD.data.data.raw : null;
+                }
+                attachCardTriggerButton(cardEl, personId, personRaw);
+            });
+        }
+
+        function deselectCurrentCard() {
             activeSelectedPersonId = null;
             activeSelectedCardEl = null;
             closeTreeRadialMenu();
@@ -1569,10 +1648,15 @@
             if (oldMenu) {
                 oldMenu.remove();
             }
+            var allBtns = document.querySelectorAll('.famiya-card-trigger-btn');
+            allBtns.forEach(function(b) {
+                if (b.style.visibility === 'hidden') {
+                    b.style.visibility = '';
+                }
+            });
             if (activeSelectedCardEl) {
                 var triggerBtn = activeSelectedCardEl.querySelector('.famiya-card-trigger-btn');
                 if (triggerBtn) {
-                    triggerBtn.style.visibility = '';
                     try { triggerBtn.focus(); } catch (e) {}
                 }
             }
@@ -1581,43 +1665,9 @@
         function selectCard(cardEl, d, personRaw) {
             closeTreeRadialMenu();
             if (!cardEl || !personRaw) return;
-
-            var personId = personRaw.id;
-
-            // Retirer la surbrillance et le bouton de l'ancienne carte
-            if (activeSelectedCardEl && activeSelectedCardEl !== cardEl) {
-                activeSelectedCardEl.classList.remove('famiya-card-selected');
-                var prevBtn = activeSelectedCardEl.querySelector('.famiya-card-trigger-btn');
-                if (prevBtn) prevBtn.remove();
-            }
-
-            activeSelectedPersonId = personId;
+            activeSelectedPersonId = personRaw.id;
             activeSelectedCardEl = cardEl;
-            cardEl.classList.add('famiya-card-selected');
-
-            var actions = getPersonActions(personId, personRaw);
-            // S'il n'y a aucune action autorisée, ne pas afficher le bouton
-            if (!actions || actions.length === 0) {
-                return;
-            }
-
-            // Bouton rond (crayon + plus) sous la carte
-            var triggerBtn = cardEl.querySelector('.famiya-card-trigger-btn');
-            if (!triggerBtn) {
-                triggerBtn = document.createElement('button');
-                triggerBtn.type = 'button';
-                triggerBtn.className = 'famiya-card-trigger-btn';
-                triggerBtn.setAttribute('aria-label', 'Actions pour ' + (personRaw.prenom || 'cette personne'));
-                triggerBtn.title = 'Modifier / ajouter des proches';
-                triggerBtn.appendChild(createSvgIcon('trigger_pencil_plus'));
-
-                triggerBtn.addEventListener('click', function(ev) {
-                    ev.stopPropagation();
-                    openTreeRadialMenu(cardEl, personRaw);
-                });
-
-                cardEl.appendChild(triggerBtn);
-            }
+            attachCardTriggerButton(cardEl, personRaw.id, personRaw);
         }
 
         function openTreeRadialMenu(cardEl, personRaw) {
@@ -1804,6 +1854,8 @@
             activeRadialKeyHandler = function(ke) {
                 if (ke.key === 'Escape' || ke.keyCode === 27) {
                     ke.preventDefault();
+                    if (ke.stopImmediatePropagation) ke.stopImmediatePropagation();
+                    if (ke.stopPropagation) ke.stopPropagation();
                     closeTreeRadialMenu();
                 }
             };
@@ -1928,11 +1980,44 @@
                     f3Chart.updateMainId(currentTargetId);
                 }
 
+                var familyChartContainer = document.getElementById("FamilyChart");
+                if (familyChartContainer && !familyChartContainer._famiyaRadialBound) {
+                    familyChartContainer._famiyaRadialBound = true;
+                    familyChartContainer.addEventListener("click", function(ev) {
+                        var triggerBtn = (ev.target && typeof ev.target.closest === "function") ? ev.target.closest(".famiya-card-trigger-btn") : null;
+                        if (!triggerBtn) return;
+                        ev.stopPropagation();
+                        ev.preventDefault();
+
+                        var personId = triggerBtn.getAttribute("data-person-id");
+                        var cardEl = triggerBtn.closest(".card") || document.querySelector('.card[data-id="' + personId + '"]');
+                        var personRaw = (personMap && personMap[personId]) || null;
+                        if (!personRaw && cardEl && cardEl.parentElement && cardEl.parentElement.__data__) {
+                            var contD = cardEl.parentElement.__data__;
+                            personRaw = contD && contD.data && contD.data.data ? contD.data.data.raw : null;
+                        }
+                        if (personRaw && cardEl) {
+                            activeSelectedCardEl = cardEl;
+                            activeSelectedPersonId = personRaw.id;
+                            openTreeRadialMenu(cardEl, personRaw);
+                        }
+                    }, true);
+                }
+
                 var f3Card = f3Chart.setCardHtml();
                 f3Card.setCardDisplay([
                     function(d) { return d.data.full_name; },
                     function(d) { return d.data.birthday; }
                 ]);
+
+                f3Card.setOnCardUpdate(function(d) {
+                    var cardEl = this.querySelector('.card');
+                    if (cardEl && d && d.data) {
+                        var personId = d.data.id;
+                        var personRaw = (d.data.data && d.data.data.raw) || (personId && personMap ? personMap[personId] : null);
+                        attachCardTriggerButton(cardEl, personId, personRaw);
+                    }
+                });
 
                 f3Card.setOnCardClick(function(e, d) {
                     if (e && e.stopPropagation) e.stopPropagation();
@@ -1965,10 +2050,11 @@
                 });
 
                 f3Chart.updateTree({ initial: true });
+                updateCardTriggerButtons();
 
-                // Ouvrir automatiquement le panneau latéral pour la personne cible initiale
+                // Ouvrir automatiquement le panneau latéral pour la personne cible initiale (sur desktop uniquement pour ne pas masquer l'arbre sur mobile)
                 var initialPerson = personMap[currentTargetId];
-                if (initialPerson) {
+                if (initialPerson && window.innerWidth > 768) {
                     openSideDrawer(initialPerson);
                 }
 

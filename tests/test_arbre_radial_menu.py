@@ -138,6 +138,49 @@ class TestArbreRadialMenu(unittest.TestCase):
         self.assertIn('openTreeRadialMenu', html)
         self.assertIn('closeTreeRadialMenu', html)
         self.assertIn('createSvgIcon', html)
+        self.assertIn('updateCardTriggerButtons', html)
+        self.assertIn('hasPersonEditActions', html)
+
+    def test_permanent_trigger_button_and_touch_target(self):
+        """Vérifie le style du bouton crayon permanent (28px visuel, 44px tactile) et l'absence de halo bleu."""
+        c = self.client_sur_arbre(self.owner)
+        res = c.get('/arbre')
+        self.assertEqual(res.status_code, 200)
+        html = res.get_data(as_text=True)
+
+        # Neutralisation du halo bleu
+        self.assertIn('.card.famiya-card-selected', html)
+        self.assertIn('outline: none !important;', html)
+        self.assertIn('box-shadow: none !important;', html)
+
+        # Bouton crayon permanent sous la carte
+        self.assertIn('.famiya-card-trigger-btn', html)
+        self.assertIn('top: calc(100% - 1px);', html)
+        self.assertIn('width: 28px;', html)
+        self.assertIn('height: 28px;', html)
+
+        # Cible tactile mobile étendue (44px via ::before avec inset: -8px)
+        self.assertIn('.famiya-card-trigger-btn::before', html)
+        self.assertIn('inset: -8px;', html)
+
+        # Navigation au clic sur carte : rechargement AJAX et ouverture fiche résumée
+        self.assertIn('f3Card.setOnCardClick', html)
+        self.assertIn('loadTreeDataAjax', html)
+        self.assertIn('openSideDrawer', html)
+        self.assertIn('closeTreeRadialMenu()', html)
+
+        # L'arbre public ne doit comporter aucun bouton crayon ni menu radial
+        self.owner.partage_correspondances = True
+        self.owner.confidentialite_arbre = 'public'
+        self.owner.mode_confidentialite = 'public'
+        self.owner.arbre_tout_prive = False
+        db.session.commit()
+        c_pub = app.test_client()
+        res_pub = c_pub.get(f'/arbre/public/{self.p_pere.id}')
+        self.assertEqual(res_pub.status_code, 200)
+        html_pub = res_pub.get_data(as_text=True)
+        self.assertNotIn('famiya-card-trigger-btn', html_pub)
+        self.assertNotIn('openTreeRadialMenu', html_pub)
 
     def test_tree_actions_isolation_editor_vs_reader(self):
         """Vérifie que les actions exposées dans l'arbre respectent strictement les droits du rôle."""
