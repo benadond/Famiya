@@ -172,7 +172,7 @@ def register_routes(app):
     @app.route('/personne/<int:id>/arbre')
     @login_required
     def arbre_vue(id=None):
-        personne_id = id or request.args.get('id', type=int)
+        personne_id = id or request.args.get('id', type=int) or request.args.get('racine', type=int)
         arbre = arbre_courant()
         if not arbre or not peut(current_user, arbre, 'lecture'):
             abort(403)
@@ -530,9 +530,115 @@ def register_routes(app):
         if not peut(current_user, arbre, 'ajout'):
             abort(403)
 
+        relation = request.args.get('relation') or request.form.get('relation')
+        de_raw = request.args.get('de') or request.form.get('de')
+        union_id_raw = request.args.get('union_id') or request.form.get('union_id')
+        racine_raw = request.args.get('racine') or request.form.get('racine')
+
+        racine = None
+        if racine_raw:
+            try:
+                racine_id = int(racine_raw)
+                if Personne.query.filter_by(id=racine_id, arbre_id=arbre.id).first():
+                    racine = racine_id
+            except (ValueError, TypeError):
+                pass
+
+        ref_personne = None
+        target_union = None
+        unions_disponibles = []
+        contexte = None
+
         form = PersonneForm()
 
+        if relation or de_raw:
+            if not relation or not de_raw:
+                abort(400)
+            if relation not in ('parent', 'conjoint', 'frere_soeur', 'enfant'):
+                abort(400)
+            try:
+                de_id = int(de_raw)
+            except (ValueError, TypeError):
+                abort(400)
+
+            ref_personne = Personne.query.filter_by(id=de_id, arbre_id=arbre.id).first()
+            if not ref_personne:
+                abort(404)
+
+            # Validation des règles métier
+            if relation == 'parent':
+                contexte = f"Ajouter un parent de {ref_personne.prenom} {ref_personne.nom}"
+                up = ref_personne.union_parentale
+                if up and up.conjoint1_id and up.conjoint2_id:
+                    flash(f"{ref_personne.prenom} {ref_personne.nom} a déjà deux parents enregistrés.", "danger")
+                    return render_template(
+                        'personne_form.html',
+                        form=form,
+                        title=contexte,
+                        contexte=contexte,
+                        relation=relation,
+                        ref_personne=ref_personne,
+                        unions_disponibles=unions_disponibles,
+                        union_id=None,
+                        racine=racine
+                    )
+
+            elif relation == 'conjoint':
+                contexte = f"Ajouter un conjoint de {ref_personne.prenom} {ref_personne.nom}"
+
+            elif relation == 'frere_soeur':
+                contexte = f"Ajouter un frère ou une sœur de {ref_personne.prenom} {ref_personne.nom}"
+                if not ref_personne.union_parentale_id:
+                    flash("Ajoutez d'abord ses parents.", "danger")
+                    return render_template(
+                        'personne_form.html',
+                        form=form,
+                        title=contexte,
+                        contexte=contexte,
+                        relation=relation,
+                        ref_personne=ref_personne,
+                        unions_disponibles=unions_disponibles,
+                        union_id=None,
+                        racine=racine
+                    )
+
+            elif relation == 'enfant':
+                unions_disponibles = ref_personne.unions
+                contexte = f"Ajouter un enfant de {ref_personne.prenom} {ref_personne.nom}"
+
+            if union_id_raw:
+                try:
+                    u_id = int(union_id_raw)
+                except (ValueError, TypeError):
+                    abort(400)
+                target_union = Union.query.filter_by(id=u_id, arbre_id=arbre.id).first()
+                if not target_union or (target_union.conjoint1_id != ref_personne.id and target_union.conjoint2_id != ref_personne.id):
+                    abort(400)
+            elif relation == 'enfant':
+                if len(unions_disponibles) == 1:
+                    target_union = unions_disponibles[0]
+
+        # Préremplissage GET
+        if request.method == 'GET' and ref_personne:
+            if relation in ('enfant', 'frere_soeur') and not form.nom.data:
+                form.nom.data = ref_personne.nom
+
         if form.validate_on_submit():
+            if relation == 'enfant' and ref_personne and len(unions_disponibles) > 1 and not target_union:
+                flash("Veuillez sélectionner avec quel conjoint cet enfant a été conçu.", "danger")
+                title = contexte or "Ajouter une personne"
+                return render_template(
+                    'personne_form.html',
+                    form=form,
+                    title=title,
+                    contexte=contexte,
+                    relation=relation,
+                    ref_personne=ref_personne,
+                    unions_disponibles=unions_disponibles,
+                    union_id=target_union.id if target_union else None,
+                    racine=racine
+                )
+
             photo_filename = None
             if form.photo.data and hasattr(form.photo.data, 'filename') and form.photo.data.filename:
                 f = form.photo.data
@@ -542,31 +648,118 @@ def register_routes(app):
                     photo_filename = f"photo_{uuid.uuid4().hex[:8]}_{s_name}"
                     f.save(os.path.join(app.config['UPLOAD_FOLDER'], photo_filename))
 
-            personne = Personne(
-                user_id=current_user.id,
-                arbre_id=arbre.id,
-                modifie_par_id=current_user.id,
-                date_modification=utcnow(),
-                nom=form.nom.data,
-                prenom=form.prenom.data,
-                nom_jeune_fille=form.nom_jeune_fille.data,
-                surnom=form.surnom.data,
-                profession=form.profession.data,
-                sexe=form.sexe.data,
-                statut_vital=form.statut_vital.data,
-                confidentialite=form.confidentialite.data,
-                date_naissance=form.date_naissance.data,
-                lieu_naissance=form.lieu_naissance.data,
-                date_deces=form.date_deces.data,
-                lieu_deces=form.lieu_deces.data,
-                notes=form.notes.data,
-                photo=photo_filename
-            )
-            db.session.add(personne)
-            db.session.commit()
-            return redirect(url_for('fiche_personne', id=personne.id))
+            try:
+                personne = Personne(
+                    user_id=current_user.id,
+                    arbre_id=arbre.id,
+                    modifie_par_id=current_user.id,
+                    date_modification=utcnow(),
+                    nom=form.nom.data,
+                    prenom=form.prenom.data,
+                    nom_jeune_fille=form.nom_jeune_fille.data,
+                    surnom=form.surnom.data,
+                    profession=form.profession.data,
+                    sexe=form.sexe.data,
+                    statut_vital=form.statut_vital.data,
+                    confidentialite=form.confidentialite.data,
+                    date_naissance=form.date_naissance.data,
+                    lieu_naissance=form.lieu_naissance.data,
+                    date_deces=form.date_deces.data,
+                    lieu_deces=form.lieu_deces.data,
+                    notes=form.notes.data,
+                    photo=photo_filename
+                )
+                db.session.add(personne)
+                db.session.flush()
 
-        return render_template('personne_form.html', form=form, title="Ajouter une personne")
+                if relation and ref_personne:
+                    if relation == 'parent':
+                        up = ref_personne.union_parentale
+                        if up:
+                            p_ex = up.conjoint1 or up.conjoint2
+                            if p_ex and p_ex.sexe == 'F' and personne.sexe == 'M':
+                                up.conjoint1_id = personne.id
+                                up.conjoint2_id = p_ex.id
+                            elif up.conjoint1_id is None:
+                                up.conjoint1_id = personne.id
+                            else:
+                                up.conjoint2_id = personne.id
+                        else:
+                            up = get_or_create_union(
+                                c1_id=personne.id,
+                                c2_id=None,
+                                user_id=current_user.id,
+                                arbre_id=arbre.id
+                            )
+                            ref_personne.union_parentale_id = up.id
+                        ref_personne.modifie_par_id = current_user.id
+                        ref_personne.date_modification = utcnow()
+
+                    elif relation == 'conjoint':
+                        type_u = request.form.get('type_union', 'mariage')
+                        if type_u not in ('mariage', 'union_libre', 'pacte', 'autre'):
+                            type_u = 'mariage'
+                        date_u = request.form.get('date_union') or None
+                        lieu_u = request.form.get('lieu_union') or None
+
+                        if ref_personne.sexe == 'F' and personne.sexe == 'M':
+                            c1_id = personne.id
+                            c2_id = ref_personne.id
+                        else:
+                            c1_id = ref_personne.id
+                            c2_id = personne.id
+
+                        get_or_create_union(
+                            c1_id=c1_id,
+                            c2_id=c2_id,
+                            type_union=type_u,
+                            date_union=date_u,
+                            lieu_union=lieu_u,
+                            user_id=current_user.id,
+                            arbre_id=arbre.id
+                        )
+
+                    elif relation == 'frere_soeur':
+                        personne.union_parentale_id = ref_personne.union_parentale_id
+
+                    elif relation == 'enfant':
+                        if not target_union:
+                            target_union = get_or_create_union(
+                                c1_id=ref_personne.id,
+                                c2_id=None,
+                                user_id=current_user.id,
+                                arbre_id=arbre.id
+                            )
+                        personne.union_parentale_id = target_union.id
+
+                db.session.commit()
+
+                if ref_personne:
+                    if racine:
+                        return redirect(url_for('arbre_vue', id=ref_personne.id, racine=racine))
+                    return redirect(url_for('arbre_vue', id=ref_personne.id))
+                return redirect(url_for('fiche_personne', id=personne.id))
+
+            except Exception:
+                db.session.rollback()
+                if photo_filename:
+                    p_path = os.path.join(app.config['UPLOAD_FOLDER'], photo_filename)
+                    if os.path.exists(p_path):
+                        os.remove(p_path)
+                raise
+
+        title = contexte or "Ajouter une personne"
+        return render_template(
+            'personne_form.html',
+            form=form,
+            title=title,
+            contexte=contexte,
+            relation=relation,
+            ref_personne=ref_personne,
+            unions_disponibles=unions_disponibles,
+            union_id=target_union.id if target_union else None,
+            racine=racine
+        )
 
     # Route : Modifier une personne
     @app.route('/personne/<int:id>/modifier', methods=['GET', 'POST'])

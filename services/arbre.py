@@ -1,10 +1,11 @@
 from datetime import datetime
 
+from flask import url_for
 from flask_login import current_user
 
 from extensions import db
 from models import Arbre, ArbreMembre, Personne, Source, Union, User, utcnow
-from services.permissions import arbre_pour_utilisateur
+from services.permissions import arbre_pour_utilisateur, peut
 
 
 def creer_arbre_par_defaut(user):
@@ -623,3 +624,123 @@ def get_tree_places(arbre):
             })
 
     return sorted(places_map.values(), key=lambda x: x['total'], reverse=True)
+
+
+class ListeActions(list):
+    def __contains__(self, item):
+        if isinstance(item, str):
+            return any(a.get('action') == item or a.get('nom') == item for a in self)
+        return super().__contains__(item)
+
+    def get(self, key, default=None):
+        for a in self:
+            if a.get('action') == key or a.get('nom') == key:
+                return a
+        return default
+
+    def to_dict(self):
+        return {a['action']: a['url'] for a in self}
+
+
+def actions_autorisees_pour_personne(personne, user, arbre=None):
+    """Renvoie la liste des actions autorisées pour une personne et un utilisateur donnés, avec leur URL."""
+    if not personne or not user:
+        return ListeActions()
+
+    if arbre is None:
+        arbre = getattr(personne, 'arbre', None)
+        if arbre is None and getattr(personne, 'arbre_id', None):
+            arbre = db.session.get(Arbre, personne.arbre_id)
+
+    if not arbre or not peut(user, arbre, 'lecture'):
+        return ListeActions()
+
+    if getattr(personne, 'arbre_id', None) and arbre.id != personne.arbre_id:
+        return ListeActions()
+
+    actions = ListeActions()
+
+    def _url(endpoint, **values):
+        try:
+            return url_for(endpoint, **values)
+        except RuntimeError:
+            params = '&'.join(f"{k}={v}" for k, v in values.items() if k not in ('id',))
+            path = f"/{endpoint.replace('_', '/')}"
+            if 'id' in values:
+                path = f"/personne/{values['id']}" if 'personne' in endpoint else f"/{endpoint}/{values['id']}"
+            return f"{path}?{params}" if params else path
+
+    # 1. voir_fiche
+    actions.append({
+        'action': 'voir_fiche',
+        'nom': 'voir_fiche',
+        'label': 'Voir la fiche',
+        'url': _url('fiche_personne', id=personne.id)
+    })
+
+    # 2. modifier
+    if peut(user, arbre, 'modification'):
+        actions.append({
+            'action': 'modifier',
+            'nom': 'modifier',
+            'label': 'Modifier',
+            'url': _url('modifier_personne', id=personne.id)
+        })
+
+    # 3. ajouter_parent (refusé s'il y a déjà deux parents)
+    if peut(user, arbre, 'ajout'):
+        up = personne.union_parentale
+        deux_parents = bool(up and up.conjoint1_id and up.conjoint2_id)
+        if not deux_parents:
+            actions.append({
+                'action': 'ajouter_parent',
+                'nom': 'ajouter_parent',
+                'label': 'Ajouter un parent',
+                'url': _url('ajouter_personne', relation='parent', de=personne.id)
+            })
+
+        # 4. ajouter_conjoint
+        actions.append({
+            'action': 'ajouter_conjoint',
+            'nom': 'ajouter_conjoint',
+            'label': 'Ajouter un conjoint',
+            'url': _url('ajouter_personne', relation='conjoint', de=personne.id)
+        })
+
+        # 5. ajouter_frere_soeur (refusé si pas de parents connus)
+        if personne.union_parentale_id is not None:
+            actions.append({
+                'action': 'ajouter_frere_soeur',
+                'nom': 'ajouter_frere_soeur',
+                'label': 'Ajouter un frère ou une sœur',
+                'url': _url('ajouter_personne', relation='frere_soeur', de=personne.id)
+            })
+
+        # 6. ajouter_enfant
+        actions.append({
+            'action': 'ajouter_enfant',
+            'nom': 'ajouter_enfant',
+            'label': 'Ajouter un enfant',
+            'url': _url('ajouter_personne', relation='enfant', de=personne.id)
+        })
+
+    # 7. ajouter_photo (modification de la personne)
+    if peut(user, arbre, 'modification'):
+        actions.append({
+            'action': 'ajouter_photo',
+            'nom': 'ajouter_photo',
+            'label': 'Ajouter une photo',
+            'url': _url('modifier_personne', id=personne.id)
+        })
+
+    # 8. fusionner (nécessite validation_fusions)
+    if peut(user, arbre, 'validation_fusions'):
+        actions.append({
+            'action': 'fusionner',
+            'nom': 'fusionner',
+            'label': 'Fusionner',
+            'url': _url('fusionner_doublon', p1_id=personne.id)
+        })
+
+    return actions
+

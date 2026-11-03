@@ -34,6 +34,7 @@ def membre_modifiable(arbre, membre_id):
 def register_routes(app):
     @app.context_processor
     def injecter_contexte_arbre():
+        from services.arbre import actions_autorisees_pour_personne
         if not current_user.is_authenticated:
             return {
                 'arbre_courant': None,
@@ -42,6 +43,7 @@ def register_routes(app):
                 'arbre_proprietaire_id': None,
                 'peut_gerer_membres': False,
                 'peut': lambda *args: False,
+                'actions_autorisees_pour_personne': lambda p, u=None, a=None: [],
             }
         cur_arbre = arbre_courant()
         role_actuel = role_dans_arbre(current_user, cur_arbre) if cur_arbre else None
@@ -68,6 +70,7 @@ def register_routes(app):
             'arbre_proprietaire_id': arbre_proprio.id if arbre_proprio else (cur_arbre.id if cur_arbre else None),
             'peut_gerer_membres': peut(current_user, cur_arbre, 'gestion_membres'),
             'peut': peut_helper,
+            'actions_autorisees_pour_personne': lambda p, u=current_user, a=cur_arbre: actions_autorisees_pour_personne(p, u, a),
         }
 
     @app.route('/arbre/membres')
