@@ -142,26 +142,26 @@ class TestArbreRadialMenu(unittest.TestCase):
         self.assertIn('hasPersonEditActions', html)
 
     def test_permanent_trigger_button_and_touch_target(self):
-        """Vérifie le style du bouton crayon permanent (28px visuel, 44px tactile) et l'absence de halo bleu."""
+        """Vérifie le style du bouton crayon sur la sélection (34px visuel, >=44px tactile, espacement 10px) et repère discret."""
         c = self.client_sur_arbre(self.owner)
         res = c.get('/arbre')
         self.assertEqual(res.status_code, 200)
         html = res.get_data(as_text=True)
 
-        # Neutralisation du halo bleu
+        # Repère visuel discret pour la carte sélectionnée
         self.assertIn('.card.famiya-card-selected', html)
         self.assertIn('outline: none !important;', html)
-        self.assertIn('box-shadow: none !important;', html)
+        self.assertIn('rgba(56, 189, 248, 0.45)', html)
 
-        # Bouton crayon permanent sous la carte
+        # Bouton crayon avec espacement sous la carte sélectionnée
         self.assertIn('.famiya-card-trigger-btn', html)
-        self.assertIn('top: calc(100% - 1px);', html)
-        self.assertIn('width: 28px;', html)
-        self.assertIn('height: 28px;', html)
+        self.assertIn('top: calc(100% + 10px);', html)
+        self.assertIn('width: 34px;', html)
+        self.assertIn('height: 34px;', html)
 
-        # Cible tactile mobile étendue (44px via ::before avec inset: -8px)
+        # Cible tactile mobile étendue (>= 44px via ::before avec inset: -6px soit 34+12=46px)
         self.assertIn('.famiya-card-trigger-btn::before', html)
-        self.assertIn('inset: -8px;', html)
+        self.assertIn('inset: -6px;', html)
 
         # Navigation au clic sur carte : rechargement AJAX et ouverture fiche résumée
         self.assertIn('f3Card.setOnCardClick', html)

@@ -571,20 +571,20 @@
             }
         }
 
-        /* ---- Sélection de carte neutralisée (plus de halo bleu) ---- */
+        /* ---- Repère visuel discret pour la carte sélectionnée ---- */
         .card.famiya-card-selected {
             outline: none !important;
-            box-shadow: none !important;
+            box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45) !important;
         }
 
-        /* Petit bouton rond (crayon + plus) sous chaque carte (permanent) */
+        /* Petit bouton rond (crayon + plus) sous la carte sélectionnée uniquement */
         .famiya-card-trigger-btn {
             position: absolute;
-            top: calc(100% - 1px);
+            top: calc(100% + 10px);
             left: 50%;
             transform: translateX(-50%);
-            width: 28px;
-            height: 28px;
+            width: 34px;
+            height: 34px;
             border-radius: 50%;
             background: #0891b2;
             border: 2px solid #38bdf8;
@@ -594,18 +594,18 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
             transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
             padding: 0;
             margin: 0;
             -webkit-tap-highlight-color: transparent;
         }
 
-        /* Extension de zone tactile à 44px sans grossir visuellement le bouton */
+        /* Extension de zone tactile à au moins 44px (34px + 12px = 46px) */
         .famiya-card-trigger-btn::before {
             content: '';
             position: absolute;
-            inset: -8px;
+            inset: -6px;
             border-radius: 50%;
         }
 
@@ -1328,7 +1328,7 @@
         function loadTreeDataAjax(personId) {
             if (isFetchingTree) return;
             isFetchingTree = true;
-            deselectCurrentCard();
+            activeSelectedPersonId = personId;
             closeTreeActionMenu();
 
             var selectRoot = document.getElementById("select-root");
@@ -1501,7 +1501,7 @@
 
         // ---- Menu d'actions radial façon Geneanet ----
         var SVG_ICONS = {
-            'trigger_pencil_plus': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>',
+            'trigger_pencil_plus': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/><line x1="19" y1="9" x2="19" y2="15"/><line x1="16" y1="12" x2="22" y2="12"/></svg>',
             'modifier': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
             'ajouter_parent': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="16" y1="11" x2="22" y2="11"/></svg>',
             'ajouter_frere_soeur': '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
@@ -1612,6 +1612,7 @@
         }
 
         function updateCardTriggerButtons() {
+            var targetId = activeSelectedPersonId ? String(activeSelectedPersonId) : (currentTargetId ? String(currentTargetId) : null);
             var cards = document.querySelectorAll('.card');
             cards.forEach(function(cardEl) {
                 var personId = cardEl.getAttribute('data-id');
@@ -1622,18 +1623,26 @@
                     }
                 }
                 if (!personId) return;
-                var personRaw = (personMap && personMap[personId]) || null;
-                if (!personRaw && cardEl.parentElement && cardEl.parentElement.__data__) {
-                    var contD = cardEl.parentElement.__data__;
-                    personRaw = contD && contD.data && contD.data.data ? contD.data.data.raw : null;
+                var strId = String(personId);
+                var isSelected = (targetId && strId === targetId);
+
+                if (isSelected) {
+                    cardEl.classList.add('famiya-card-selected');
+                    var personRaw = (personMap && personMap[strId]) || null;
+                    if (!personRaw && cardEl.parentElement && cardEl.parentElement.__data__) {
+                        var contD = cardEl.parentElement.__data__;
+                        personRaw = contD && contD.data && contD.data.data ? contD.data.data.raw : null;
+                    }
+                    attachCardTriggerButton(cardEl, strId, personRaw);
+                } else {
+                    cardEl.classList.remove('famiya-card-selected');
+                    var existingBtn = cardEl.querySelector('.famiya-card-trigger-btn');
+                    if (existingBtn) existingBtn.remove();
                 }
-                attachCardTriggerButton(cardEl, personId, personRaw);
             });
         }
 
         function deselectCurrentCard() {
-            activeSelectedPersonId = null;
-            activeSelectedCardEl = null;
             closeTreeRadialMenu();
         }
 
@@ -2014,8 +2023,17 @@
                     var cardEl = this.querySelector('.card');
                     if (cardEl && d && d.data) {
                         var personId = d.data.id;
-                        var personRaw = (d.data.data && d.data.data.raw) || (personId && personMap ? personMap[personId] : null);
-                        attachCardTriggerButton(cardEl, personId, personRaw);
+                        var targetId = activeSelectedPersonId ? String(activeSelectedPersonId) : (currentTargetId ? String(currentTargetId) : null);
+                        var isSelected = (targetId && String(personId) === targetId);
+                        if (isSelected) {
+                            cardEl.classList.add('famiya-card-selected');
+                            var personRaw = (d.data.data && d.data.data.raw) || (personId && personMap ? personMap[personId] : null);
+                            attachCardTriggerButton(cardEl, personId, personRaw);
+                        } else {
+                            cardEl.classList.remove('famiya-card-selected');
+                            var existingBtn = cardEl.querySelector('.famiya-card-trigger-btn');
+                            if (existingBtn) existingBtn.remove();
+                        }
                     }
                 });
 
@@ -2031,6 +2049,10 @@
                     var p = d && d.data && d.data.data ? d.data.data.raw : null;
 
                     closeTreeRadialMenu();
+
+                    activeSelectedPersonId = personId;
+                    activeSelectedCardEl = (e && e.target && typeof e.target.closest === "function") ? e.target.closest('.card') : document.querySelector('.card[data-id="' + personId + '"]');
+                    updateCardTriggerButtons();
 
                     // 1. Ouvrir immédiatement la fiche résumée latérale droite
                     if (p) {
@@ -2050,6 +2072,7 @@
                 });
 
                 f3Chart.updateTree({ initial: true });
+                activeSelectedPersonId = currentTargetId;
                 updateCardTriggerButtons();
 
                 // Ouvrir automatiquement le panneau latéral pour la personne cible initiale (sur desktop uniquement pour ne pas masquer l'arbre sur mobile)
