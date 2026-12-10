@@ -6,6 +6,8 @@ Elle permet de construire un arbre généalogique, de le partager avec sa famill
 
 L'interface est en français, avec un thème sombre.
 
+> **Projet en cours de développement.** Certaines fonctionnalités sont encore en construction, et le code comme l'organisation du dépôt peuvent évoluer.
+
 ## Sommaire
 
 1. [Fonctionnalités](#fonctionnalités)
