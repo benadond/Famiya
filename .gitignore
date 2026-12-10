@@ -20,3 +20,6 @@ uploads/
 .claude/settings.json
 famiya-*.ged
 .vscode/
+
+# Notes locales
+CLAUDE.md
